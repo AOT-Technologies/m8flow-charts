@@ -1,0 +1,142 @@
+{{- if .Values.processModelsSync.enabled }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ printf "%s-process-models-sync" (include "common.names.fullname" .) | trunc 63 | trimSuffix "-" }}
+  namespace: {{ include "common.names.namespace" . | quote }}
+  labels: {{- include "common.labels.standard" ( dict "customLabels" .Values.commonLabels "context" $ ) | nindent 4 }}
+    app.kubernetes.io/part-of: m8flow-minio
+    app.kubernetes.io/component: process-models-sync
+  {{- $defaultAnnotations := dict "helm.sh/hook" "pre-upgrade" "helm.sh/hook-delete-policy" "hook-succeeded" }}
+  {{- $annotations := include "common.tplvalues.merge" ( dict "values" ( list .Values.processModelsSync.annotations .Values.commonAnnotations $defaultAnnotations ) "context" . ) }}
+  annotations: {{- include "common.tplvalues.render" ( dict "value" $annotations "context" $ ) | nindent 4 }}
+spec:
+  backoffLimit: {{ .Values.processModelsSync.backoffLimit }}
+  template:
+    metadata:
+      {{- $podLabels := include "common.tplvalues.merge" ( dict "values" ( list .Values.processModelsSync.podLabels .Values.commonLabels ) "context" . ) }}
+      labels: {{- include "common.labels.standard" ( dict "customLabels" $podLabels "context" $ ) | nindent 8 }}
+        app.kubernetes.io/part-of: m8flow-minio
+        app.kubernetes.io/component: process-models-sync
+      {{- if .Values.processModelsSync.podAnnotations }}
+      annotations: {{- include "common.tplvalues.render" (dict "value" .Values.processModelsSync.podAnnotations "context" $) | nindent 8 }}
+      {{- end }}
+    spec:
+      {{- include "processModelsSync.imagePullSecrets" . | nindent 6 }}
+      restartPolicy: OnFailure
+      {{- if .Values.processModelsSync.podSecurityContext.enabled }}
+      securityContext: {{- include "common.compatibility.renderSecurityContext" (dict "secContext" .Values.processModelsSync.podSecurityContext "context" $) | nindent 8 }}
+      {{- end }}
+      automountServiceAccountToken: {{ .Values.processModelsSync.automountServiceAccountToken }}
+      {{- if .Values.processModelsSync.hostAliases }}
+      hostAliases: {{- include "common.tplvalues.render" (dict "value" .Values.processModelsSync.hostAliases "context" $) | nindent 8 }}
+      {{- end }}
+      initContainers:
+        {{- if .Values.processModelsSync.initContainers }}
+        {{- include "common.tplvalues.render" (dict "value" .Values.processModelsSync.initContainers "context" $) | nindent 8 }}
+        {{- end }}
+      containers:
+        - name: process-models-sync
+          image: {{ include "m8flow-minio.processModelsSync.image" . }}
+          imagePullPolicy: {{ .Values.processModelsSync.image.pullPolicy }}
+          {{- if .Values.processModelsSync.command }}
+          command: {{- include "common.tplvalues.render" (dict "value" .Values.processModelsSync.command "context" $) | nindent 12 }}
+          {{- else }}
+          command:
+            - /bin/sh
+            - -c
+            - /process_models_sync.sh
+          {{- end }}
+          {{- if .Values.processModelsSync.args }}
+          args: {{- include "common.tplvalues.render" (dict "value" .Values.processModelsSync.args "context" $) | nindent 12 }}
+          {{- end }}
+          env:
+            {{- if .Values.processModelsSync.extraEnvVars }}
+            {{- include "common.tplvalues.render" (dict "value" .Values.processModelsSync.extraEnvVars "context" $) | nindent 12 }}
+            {{- end }}
+          {{- if or .Values.processModelsSync.extraEnvVarsCM .Values.processModelsSync.extraEnvVarsSecret }}
+          envFrom:
+            {{- if .Values.processModelsSync.extraEnvVarsCM }}
+            - configMapRef:
+                name: {{ .Values.processModelsSync.extraEnvVarsCM }}
+            {{- end }}
+            {{- if .Values.processModelsSync.extraEnvVarsSecret }}
+            - secretRef:
+                name: {{ .Values.processModelsSync.extraEnvVarsSecret }}
+            {{- end }}
+          {{- end }}
+          {{- if .Values.processModelsSync.containerSecurityContext.enabled }}
+          securityContext: {{- include "common.compatibility.renderSecurityContext" (dict "secContext" .Values.processModelsSync.containerSecurityContext "context" $) | nindent 12 }}
+          {{- end }}
+          {{- if .Values.processModelsSync.customLivenessProbe }}
+          livenessProbe: {{- include "common.tplvalues.render" (dict "value" .Values.processModelsSync.customLivenessProbe "context" $) | nindent 12 }}
+          {{- end }}
+          {{- if .Values.processModelsSync.customReadinessProbe }}
+          readinessProbe: {{- include "common.tplvalues.render" (dict "value" .Values.processModelsSync.customReadinessProbe "context" $) | nindent 12 }}
+          {{- end }}
+          {{- if .Values.processModelsSync.customStartupProbe }}
+          startupProbe: {{- include "common.tplvalues.render" (dict "value" .Values.processModelsSync.customStartupProbe "context" $) | nindent 12 }}
+          {{- end }}
+          volumeMounts:
+            - name: minio-process-models
+              mountPath: /cache
+              subPath: cach
+            - name: process-models-sync
+              mountPath: /process_models_sync.sh
+              subPath: process_models_sync.sh
+              readOnly: true
+#            - name: rclone-config
+#              mountPath: /config/rclone
+#              subPath: rclone
+#              readOnly: true
+          {{- if .Values.processModelsSync.extraVolumeMounts }}
+            {{- include "common.tplvalues.render" (dict "value" .Values.processModelsSync.extraVolumeMounts "context" $) | nindent 12 }}
+          {{- end }}
+          {{- if .Values.processModelsSync.resources }}
+          resources: {{- toYaml .Values.processModelsSync.resources | nindent 12 }}
+          {{- else if ne .Values.processModelsSync.resourcesPreset "none" }}
+          resources: {{- include "common.resources.preset" (dict "type" .Values.processModelsSync.resourcesPreset) | nindent 12 }}
+          {{- end }}
+      volumes:
+        - name: process-models-sync
+          configMap:
+            name: {{ printf "%s-process-models-sync" (include "common.names.fullname" .) | trunc 63 | trimSuffix "-" }}
+            defaultMode: 0755
+        {{- if not .Values.processModelsSync.persistence.enabled }}
+        - name: minio-process-models
+          emptyDir: {}
+        {{- else if .Values.processModelsSync.persistence.existingClaim }}
+        - name: minio-process-models
+          persistentVolumeClaim:
+            claimName: {{ printf "%s" (tpl .Values.processModelsSync.persistence.existingClaim .) }}
+        {{- end }}         
+      {{- if .Values.processModelsSync.extraVolumes }}
+      {{- include "common.tplvalues.render" (dict "value" .Values.processModelsSync.extraVolumes "context" $) | nindent 8 }}
+      {{- end }}
+  {{- if .Values.processModelsSync.persistence.enabled }}
+  volumeClaimTemplates:
+    {{- if and .Values.processModelsSync.persistence.enabled (not .Values.processModelsSync.persistence.existingClaim) }}  
+    - apiVersion: v1
+      kind: PersistentVolumeClaim
+      metadata:
+        name: minio-process-models
+        labels: {{- include "common.labels.matchLabels" ( dict "customLabels" .Values.commonLabels "context" $ ) | nindent 10 }}
+          app.kubernetes.io/component: m8flow-minio
+        {{- if .Values.processModelsSync.persistence.annotations }}
+        annotations: {{- toYaml .Values.processModelsSync.persistence.annotations | nindent 10 }}
+        {{- end }}
+      spec:
+        storageClassName: {{ .Values.processModelsSync.persistence.storageClass }}
+        accessModes:
+        {{- range .Values.processModelsSync.persistence.accessModes }}
+          - {{ . | quote }}
+        {{- end }}
+        resources:
+          requests:
+            storage: {{ .Values.processModelsSync.persistence.size | quote }}
+        {{- if .Values.processModelsSync.persistence.selector }}
+        selector: {{- include "common.tplvalues.render" ( dict "value" .Values.processModelsSync.persistence.selector "context" $) | nindent 10 }}
+        {{- end }}
+  {{- end }}
+  {{- end }}      
+{{- end }}

@@ -1,0 +1,39 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "common.names.fullname" . }}
+  namespace: {{ include "common.names.namespace" . | quote }}
+  labels: {{- include "common.labels.standard" ( dict "customLabels" .Values.commonLabels "context" $ ) | nindent 4 }}
+    app.kubernetes.io/component: m8flow-celery-flower
+  {{- if .Values.commonAnnotations }}
+  annotations: {{- include "common.tplvalues.render" ( dict "value" .Values.commonAnnotations "context" $ ) | nindent 4 }}
+  {{- end }}
+data:
+  FLASK_APP: {{ .Values.flask.app | quote }}
+  M8FLOW_BACKEND_BPMN_SPEC_ABSOLUTE_DIR: {{ .Values.bpmnSpecAbsoluteDir | quote }}
+
+  KEYCLOAK_URL: {{ .Values.m8flowIam.url | quote }}
+  M8FLOW_KEYCLOAK_URL: {{ .Values.m8flowIam.url | quote }}
+  KEYCLOAK_HOSTNAME: {{ .Values.m8flowIam.hostname | quote }}
+
+  M8FLOW_BACKEND_RUNNING_IN_CELERY_WORKER: {{ .Values.celery.runningInWorker | quote }}
+  M8FLOW_BACKEND_RUN_BACKGROUND_SCHEDULER_IN_CREATE_APP: {{ .Values.m8flowBackgroundSchedulerCreateApp | quote }}
+
+  M8FLOW_BACKEND_CELERY_BROKER_URL: {{ .Values.celery.brokerUrl | quote }}
+  M8FLOW_BACKEND_CELERY_RESULT_BACKEND: {{ .Values.celery.resultBackend | quote }}
+
+  M8FLOW_BACKEND_CELERY_FLOWER_BASIC_AUTH: {{ .Values.celery.flower.basicAuth | quote }}
+  M8FLOW_BACKEND_CELERY_FLOWER_PORT: {{ .Values.celery.flower.port | quote }}
+  M8FLOW_BACKEND_CELERY_FLOWER_URL_PREFIX: {{ .Values.celery.flower.urlPrefix | quote }}
+
+  M8FLOW_BACKEND_UPGRADE_DB: {{ .Values.database.upgradeDb | quote }}
+  M8FLOW_BACKEND_SW_UPGRADE_DB: {{ .Values.swUpgradeDb | quote }}
+
+  REDIS_HOST: {{ .Values.redis.host | quote }}
+
+
+
+
+
+   
+

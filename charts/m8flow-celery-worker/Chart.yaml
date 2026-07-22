@@ -1,0 +1,13 @@
+apiVersion: v2
+name: m8flow-celery-worker
+description: m8flow-celery-worker delivers progressive web application with React provided by formsflow.
+icon: "https://raw.githubusercontent.com/AOT-Technologies/forms-flow-ai/develop/.images/logo.png"
+version: v8.4.0
+type: application
+appVersion: "v8.4.0"
+dependencies:
+- name: common
+  repository: oci://registry-1.docker.io/m8flow
+  tags:
+  - m8flow-common
+  version: 1.0.0

@@ -1,0 +1,51 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "common.names.fullname" . }}
+  namespace: {{ include "common.names.namespace" . | quote }}
+  labels: {{- include "common.labels.standard" ( dict "customLabels" .Values.commonLabels "context" $ ) | nindent 4 }}
+    app.kubernetes.io/component: m8flow-celery-worker
+  {{- if .Values.commonAnnotations }}
+  annotations: {{- include "common.tplvalues.render" ( dict "value" .Values.commonAnnotations "context" $ ) | nindent 4 }}
+  {{- end }}
+data:
+  FLASK_APP: {{ .Values.flask.app | quote }}
+
+  M8FLOW_BACKEND_BPMN_SPEC_ABSOLUTE_DIR: {{ .Values.bpmnSpecAbsoluteDir | quote }}
+
+  M8FLOW_BACKEND_UPGRADE_DB: {{ .Values.database.upgradeDb | quote }}
+  M8FLOW_BACKEND_SW_UPGRADE_DB: {{ .Values.swUpgradeDb | quote }}
+
+  KEYCLOAK_URL: {{ .Values.m8flowIam.url | quote }}
+  M8FLOW_KEYCLOAK_URL: {{ .Values.m8flowIam.url | quote }}
+  KEYCLOAK_HOSTNAME: {{ .Values.m8flowIam.hostname | quote }}
+
+  M8FLOW_BACKEND_RUNNING_IN_CELERY_WORKER: {{ .Values.celery.runningInWorker | quote }}
+  M8FLOW_BACKEND_RUN_BACKGROUND_SCHEDULER_IN_CREATE_APP: {{ .Values.m8flowBackgroundSchedulerCreateApp | quote }}
+
+  M8FLOW_BACKEND_CELERY_BROKER_URL: {{ .Values.celery.brokerUrl | quote }}
+  M8FLOW_BACKEND_CELERY_RESULT_BACKEND: {{ .Values.celery.resultBackend | quote }}
+
+  M8FLOW_BACKEND_CONNECTOR_PROXY_URL: {{ .Values.connectorProxyUrl | quote }}
+
+  M8FLOW_BACKEND_CELERY_AUTOSCALE_MAX: {{ .Values.celery.autoscale.max | quote }}
+  M8FLOW_BACKEND_CELERY_AUTOSCALE_MIN: {{ .Values.celery.autoscale.min | quote }}
+
+  M8FLOW_ALLOW_MISSING_TENANT_CONTEXT: {{ .Values.allowMissingTenantContext | quote }}
+
+  M8FLOW_BACKEND_ENCRYPTION_LIB: {{ .Values.backend.encryptionLib | quote }}
+  M8FLOW_BACKEND_ENV: {{ .Values.backend.env | quote }}
+  M8FLOW_BACKEND_LOG_LEVEL: {{ .Values.backend.logLevel | quote }}
+
+  M8FLOW_BACKEND_OPEN_ID_CLIENT_ID: {{ .Values.backend.openId.clientId | quote }}
+  M8FLOW_BACKEND_OPEN_ID_IS_AUTHORITY_FOR_USER_GROUPS: {{ .Values.backend.openId.isAuthorityForUserGroups | quote }}
+  M8FLOW_BACKEND_OPEN_ID_SERVER_URL: {{ .Values.backend.openId.serverUrl | quote }}
+
+  M8FLOW_BACKEND_PERMISSIONS_FILE_ABSOLUTE_PATH: {{ .Values.backend.permissionsFileAbsolutePath | quote }}
+
+
+
+
+
+   
+

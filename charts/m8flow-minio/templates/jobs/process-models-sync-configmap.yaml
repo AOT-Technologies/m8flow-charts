@@ -1,0 +1,22 @@
+{{- if .Values.processModelsSync.enabled }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ printf "%s-process-models-sync" (include "common.names.fullname" .) | trunc 63 | trimSuffix "-" }}
+  namespace: {{ include "common.names.namespace" . | quote }}
+  labels: {{- include "common.labels.standard" ( dict "customLabels" .Values.commonLabels "context" $ ) | nindent 4 }}
+    app.kubernetes.io/component: m8flow-minio
+  {{- if .Values.commonAnnotations }}
+  annotations: {{- include "common.tplvalues.render" ( dict "value" .Values.commonAnnotations "context" $ ) | nindent 4 }}
+  {{- end }}
+data:
+  process_models_sync.sh: |
+    #!/bin/sh
+    set -e
+
+    echo "Syncing process models to MinIO..."
+    mkdir -p /cache
+    rclone copy minio:m8flow-process-models /cache --config /config/rclone/rclone.conf || true
+    rclone sync /cache minio:m8flow-process-models --config /config/rclone/rclone.conf
+    echo "Done."
+{{- end }}

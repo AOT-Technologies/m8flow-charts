@@ -1,0 +1,61 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "common.names.fullname" . }}
+  namespace: {{ include "common.names.namespace" . | quote }}
+  labels: {{- include "common.labels.standard" ( dict "customLabels" .Values.commonLabels "context" $ ) | nindent 4 }}
+    app.kubernetes.io/component: m8flow-nats-consumer
+  {{- if .Values.commonAnnotations }}
+  annotations: {{- include "common.tplvalues.render" ( dict "value" .Values.commonAnnotations "context" $ ) | nindent 4 }}
+  {{- end }}
+data:
+  M8FLOW_BACKEND_BPMN_SPEC_ABSOLUTE_DIR: {{ .Values.backend.bpmnSpecAbsoluteDir | quote }}
+  M8FLOW_BACKEND_SW_UPGRADE_DB: {{ .Values.backend.swUpgradeDb }}
+  M8FLOW_BACKEND_UPGRADE_DB: {{ .Values.backend.m8flowUpgradeDb }}
+  KEYCLOAK_HOSTNAME: {{ .Values.keycloak.hostname | quote }}
+  M8FLOW_DEFAULT_TENANT_ID: {{ .Values.defaultTenantId | quote }}
+  M8FLOW_NATS_ENABLED: {{ .Values.nats.enabled }}
+  M8FLOW_NATS_SUBJECT: {{ .Values.nats.subject | quote }}
+  M8FLOW_BACKEND_RUNNING_IN_CELERY_WORKER: {{ .Values.backend.runningInCeleryWorker }}
+  M8FLOW_BACKEND_CELERY_ENABLED: {{ .Values.backend.celeryEnabled }}
+  SPIFFWORKFLOW_BACKEND_AUTH_CONFIGS__0__uri: {{ .Values.spiffworkflow.authConfigs.zero.uri | quote }}
+  SPIFFWORKFLOW_BACKEND_AUTH_CONFIGS__1__internal_uri: {{ .Values.spiffworkflow.authConfigs.one.internal_uri | quote }}
+  SPIFFWORKFLOW_BACKEND_AUTH_CONFIGS__0__client_id: {{ .Values.spiffworkflow.authConfigs.zero.clientId | quote }}
+  M8FLOW_BACKEND_OPEN_ID_CLIENT_ID: {{ .Values.openId.clientId | quote }}
+  M8FLOW_ALLOW_MISSING_TENANT_CONTEXT: {{ .Values.m8flow.allowMissingTenantContext }}
+  M8FLOW_NATS_USER: {{ .Values.nats.user | quote }}
+  M8FLOW_NATS_STREAM_NAME: {{ .Values.nats.streamName | quote }}
+  M8FLOW_BACKEND_OPEN_ID_IS_AUTHORITY_FOR_USER_GROUPS: {{ .Values.openId.isAuthorityForUserGroups }}
+  M8FLOW_NATS_FETCH_BATCH: {{ .Values.nats.fetchBatch }}
+  M8FLOW_BACKEND_CORS_ALLOW_ORIGINS: {{ .Values.backend.corsAllowOrigins | quote }}
+  M8FLOW_BACKEND_ENCRYPTION_LIB: {{ .Values.backend.encryptionLib | quote }}
+  M8FLOW_NATS_DEDUP_BUCKET: {{ .Values.nats.dedupBucket | quote }}
+  M8FLOW_BACKEND_OPEN_ID_SERVER_URL: {{ .Values.openId.serverUrl | quote }}
+  M8FLOW_SQLALCHEMY_ECHO: {{ .Values.sqlalchemy.echo }}
+  SPIFFWORKFLOW_BACKEND_AUTH_CONFIGS__1__client_id: {{ .Values.spiffworkflow.authConfigs.one.clientId | quote }}
+  M8FLOW_BACKEND_PERMISSIONS_FILE_ABSOLUTE_PATH: {{ .Values.backend.permissionsFilePath | quote }}
+  M8FLOW_BACKEND_CONNECTOR_PROXY_URL: {{ .Values.backend.connectorProxyUrl | quote }}
+  M8FLOW_NATS_TOKEN_SALT: {{ .Values.nats.tokenSalt | quote }}
+  KEYCLOAK_URL: {{ .Values.keycloak.url | quote }}
+  SPIFFWORKFLOW_BACKEND_AUTH_CONFIGS__1__uri: {{ .Values.spiffworkflow.authConfigs.one.uri | quote }}
+  FLASK_APP: {{ .Values.flask.app | quote }}
+  M8FLOW_NATS_FETCH_TIMEOUT: {{ .Values.nats.fetchTimeout }}
+  M8FLOW_BACKEND_URL_FOR_FRONTEND: {{ .Values.backend.urlForFrontend | quote }}
+  M8FLOW_NATS_DEDUP_TTL: {{ .Values.nats.dedupTTL | quote }}
+  SPIFFWORKFLOW_BACKEND_WSGI_PATH_PREFIX: {{ .Values.spiffworkflow.wsgiPathPrefix | quote }}
+  M8FLOW_TEMPLATES_STORAGE_DIR: {{ .Values.templates.storageDir | quote }}
+  M8FLOW_BACKEND_LOG_LEVEL: {{ .Values.backend.logLevel | quote }}
+  M8FLOW_BACKEND_ENV: {{ .Values.backend.env | quote }}
+  SPIFFWORKFLOW_BACKEND_AUTH_CONFIGS__0__identifier: {{ .Values.spiffworkflow.authConfigs.zero.identifier | quote }}
+  M8FLOW_KEYCLOAK_URL: {{ .Values.keycloak.url | quote }}
+  MINIO_ENDPOINT: {{ .Values.minio.endpoint | quote }}
+  SPIFFWORKFLOW_BACKEND_AUTH_CONFIGS__1__identifier: {{ .Values.spiffworkflow.authConfigs.one.identifier | quote }}
+  
+  
+
+
+
+
+
+   
+

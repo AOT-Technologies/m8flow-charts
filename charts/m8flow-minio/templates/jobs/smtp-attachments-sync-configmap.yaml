@@ -1,0 +1,29 @@
+{{- if .Values.smtpAttachments.enabled }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ printf "%s-smtp-attachments-sync" (include "common.names.fullname" .) | trunc 63 | trimSuffix "-" }}
+  namespace: {{ include "common.names.namespace" . | quote }}
+  labels: {{- include "common.labels.standard" ( dict "customLabels" .Values.commonLabels "context" $ ) | nindent 4 }}
+    app.kubernetes.io/component: m8flow-minio
+  {{- if .Values.commonAnnotations }}
+  annotations: {{- include "common.tplvalues.render" ( dict "value" .Values.commonAnnotations "context" $ ) | nindent 4 }}
+  {{- end }}
+data:
+  smtp_attachments_sync.sh: |
+    #!/bin/sh
+    set -eu
+
+    SRC="${SRC:-/host_attachments}"
+    DST="${1:-/data/email_attachments}"
+
+    echo "Syncing SMTP attachments..."
+    echo "  from: $SRC"
+    echo "  to:   $DST"
+
+    mkdir -p "$DST"
+
+    cp -f "$SRC"/* "$DST"/ 2>/dev/null || true
+
+    echo "Done."
+{{- end }}
