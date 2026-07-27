@@ -1,0 +1,12 @@
+apiVersion: v2
+name: m8flow-notification-worker
+description: Background worker that consumes m8flow.notifications.> events from NATS JetStream and dispatches notifications (email/Slack/etc).
+version: v8.4.0
+type: application
+appVersion: "8.4.0"
+dependencies:
+- name: common
+  repository: oci://registry-1.docker.io/m8flow
+  tags:
+  - m8flow-common
+  version: 1.0.0
