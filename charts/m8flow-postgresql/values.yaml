@@ -11,8 +11,7 @@ image:
   ## pullSecrets:
   ##   - myRegistryKeySecretName
   ##
-  pullSecrets:
-    - ""
+  pullSecrets: []
 
 ## User Authentication
 auth:

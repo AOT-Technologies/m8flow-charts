@@ -356,7 +356,7 @@ spec:
                   name: {{ include "common.names.fullname" . }}
                   key: M8FLOW_BACKEND_BPMN_SPEC_ABSOLUTE_DIR
           {{- if .Values.extraEnvVars }}
-          {{- include "common.tplvalues.render" (dict "value" .Values.extraEnvVars "context" $) | nindent 8 }}
+          {{- include "common.tplvalues.render" (dict "value" .Values.extraEnvVars "context" $) | nindent 12 }}
           {{- end }}
           {{- if or .Values.extraEnvVarsCM .Values.extraEnvVarsSecret }}
           envFrom:

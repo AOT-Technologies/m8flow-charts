@@ -11,8 +11,7 @@ image:
   ## pullSecrets:
   ##   - myRegistryKeySecretName
   ##
-  pullSecrets:
-    - ""
+  pullSecrets: []
 ## @param nameOverride String to partially override common.names.fullname
 ##
 nameOverride: ""
@@ -610,7 +609,7 @@ defaultTenantId: ""
 # Backend
 # ------------------------------------------------------------------------------
 backend:
-  bpmnSpecAbsoluteDir: ""
+  bpmnSpecAbsoluteDir: /app/process_models
   swUpgradeDb: "false"
   m8flowUpgradeDb: "false"
   runningInCeleryWorker: "false"
@@ -653,7 +652,7 @@ openId:
 # ------------------------------------------------------------------------------
 nats:
   enabled: "true"
-  Url: ""
+  url: ""
   subject: ""
   user: ""
   password: ""

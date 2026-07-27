@@ -11,8 +11,7 @@ image:
   ## pullSecrets:
   ##   - myRegistryKeySecretName
   ##
-  pullSecrets:
-    - ""
+  pullSecrets: []
 ## @param nameOverride String to partially override common.names.fullname
 ##
 nameOverride: ""

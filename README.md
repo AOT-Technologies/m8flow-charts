@@ -69,17 +69,17 @@ Dependencies matter here — install roughly in this order:
 5. **`m8flow-iam`** (Keycloak) — needs RDS (`m8flow_keycloak` db); can technically go in parallel with step 3, but nothing else works end-to-end until it's up and its realm/client secrets match what `m8flow-backend` was given
 6. **`m8flow-frontend`** — needs `m8flow-backend` reachable
 
-## Current status in `demo` (as of this writing)
+## Current status in `demo` (as of 2026-07-27, second pass)
 
 | Release | Status | Notes |
 |---|---|---|
 | `m8flow-redis` | ✅ healthy | |
 | `m8flow-minio` | ✅ healthy | both buckets confirmed created |
-| `m8flow-nats` | ✅ healthy | |
+| `m8flow-nats` | ✅ healthy | now with real auth wired (was previously running with unsubstituted `$(M8FLOW_NATS_USER)`/`$(M8FLOW_NATS_PASSWORD)` literal strings as its actual credentials — see operations guide §6) |
 | `m8flow-connector-proxy` | ✅ healthy | |
-| `m8flow-backend` | ❌ crash-looping | **not a chart/infra bug** — the `m8flow/m8flow-backend:1.0.3-rc` image fails to build `mysqlclient` at container startup (`pkg-config --exists mysqlclient` fails — missing MySQL client dev headers in the image). Needs an image fix in the `m8flow` app repo's Dockerfile, not a Helm change. See operations guide §"Known blockers". |
-| `m8flow-nats-consumer` | ❌ crash-looping | same root cause — it imports the backend app internally |
-| `m8flow-iam`, `m8flow-frontend`, `m8flow-celery-worker`, `m8flow-celery-flower` | not yet installed | blocked behind backend being actually up |
+| `m8flow-backend` | ✅ healthy | verified `/api/v1.0/status` returns 200. **Was never actually an image/mysqlclient bug** — see operations guide §7 for the real root cause (a cgroup v2 container-detection bug in the app's own startup script, plus a malformed encryption key) |
+| `m8flow-nats-consumer` | ✅ healthy | logs "Consumer loop started", subscribed to its JetStream stream. Needed its own copies of several shared secrets the chart's defaults leave empty — see operations guide §5/§6 |
+| `m8flow-iam`, `m8flow-frontend`, `m8flow-celery-worker`, `m8flow-celery-flower` | not yet installed | backend is no longer the blocker; these are just next in line — see operations guide §5 |
 
 `m8flow-qa-jira-mcp`, `m8flow-qa-mcp-server-service`, `m8flow-qa-notification-worker`
 (from the team's tracking sheet) have **no Helm chart in this repo at all** —
@@ -88,11 +88,15 @@ confirmed only `m8flow-mcp` exists as app source
 
 ## Quick reference: known chart bugs already fixed here
 
-See `docs/operations-guide.md` §"Known chart bugs" for the full list with
-exact fixes — there are 10 across `redis`/`minio`/`connector-proxy`/`nats`/
-`nats-consumer`/`backend`. The short version, so they don't surprise you if
-you're reading a diff: several StatefulSet templates used Deployment-only
-fields, several Deployments had a StatefulSet-only field
-(`volumeClaimTemplates`) copy-pasted in, a few volumes used invalid
-underscore names, and `m8flow-minio`'s init jobs never ran on a fresh
-install because they were hook-annotated `pre-upgrade` only.
+See `docs/operations-guide.md` §6 for the full list with exact fixes — 15+
+across every chart in this repo at this point. The short version, so they
+don't surprise you if you're reading a diff: several StatefulSet templates
+used Deployment-only fields, several Deployments had a StatefulSet-only
+field (`volumeClaimTemplates`) copy-pasted in, a few volumes used invalid
+underscore names, `m8flow-minio`'s init jobs never ran on a fresh install
+because they were hook-annotated `pre-upgrade` only, every chart's
+`image.pullSecrets` default was a stray `[""]` instead of `[]` (which broke
+several `kubectl`/Helm operations in a very confusing way — see operations
+guide §9), 11 charts' `extraEnvVars` rendered at the wrong YAML indentation,
+and `m8flow-nats`'s server was actually running with unsubstituted
+`$(VAR)` literal strings as its NATS auth credentials until this pass.
