@@ -745,41 +745,104 @@ left, roughly in priority order:
    already used for the RDS password) instead of ad hoc generation held
    only in local scratchpads and live K8s Secrets. See §13 — this is the
    single biggest risk in the current setup.
-2. **Add TLS to the ALB** (ACM cert + HTTPS listener) — everything is
-   plain HTTP right now, including Keycloak auth flows. See §12/§13.
-3. **Decide on a real domain + Route53 record** for the ALB, replacing the
-   `m8flow-demo.internal` placeholder — see §12. Confirmed 2026-07-27:
-   `qa.m8flow.ai` is the old ECS deployment (different region, `us-east-2`
-   ALB — no conflict), and the `m8flow.ai` Route53 zone lives in this same
-   AWS account, so a new `demo.m8flow.ai` subdomain is straightforward
-   (new ACM cert needed too — none exists yet in `ca-central-1`). Waiting
-   on go-ahead before creating any of it (real public DNS change).
-4. ~~Deploy `celery-flower`~~ — done, confirmed healthy 2026-07-27 (§5/§6).
-5. Author Helm charts for `mcp-server-service` (image exists), and decide
+2. ~~Add TLS to the ALB~~ / ~~decide on a real domain + Route53 record~~ —
+   **done 2026-07-27**. `demo.m8flow.ai` is live, ACM-issued cert, HTTP
+   redirects to HTTPS, Keycloak's OAuth redirect URIs updated to match.
+   `qa.m8flow.ai` (the old ECS deployment, different region) was left
+   completely untouched. See §12 for the full setup and §13 for the
+   updated assessment.
+3. ~~Deploy `celery-flower`~~ — done, confirmed healthy 2026-07-27 (§5/§6).
+4. Author Helm charts for `mcp-server-service` (image exists), and decide
    whether `jira-mcp`/`notification-worker` need charts too or are out of
    scope for this environment. See §7.
-6. Re-enable MinIO's disabled sync jobs (`fetchUpstream`,
+5. Re-enable MinIO's disabled sync jobs (`fetchUpstream`,
    `processModelsSync`, `templateSync`, `smtpAttachments`,
    `slackAttachments`) once real source config (rclone remotes, etc.)
    exists for them.
-7. Decide whether NATS needs real persistence (currently `emptyDir` via
+6. Decide whether NATS needs real persistence (currently `emptyDir` via
    `persistence.enabled=false`) — if message durability across restarts
    matters, that's a structural change (StatefulSet), not a flag flip.
-8. Scale beyond `replicaCount: 1` and enable HPA once there's real load to
+7. Scale beyond `replicaCount: 1` and enable HPA once there's real load to
    justify it — see §13 for exactly what's single-replica right now.
-9. NetworkPolicies / namespace isolation, monitoring/alerting, and
+8. NetworkPolicies / namespace isolation, monitoring/alerting, and
    tightening the EKS public endpoint CIDR are `m8flow-deployment`'s
    follow-ups, not this repo's — see that repo's own docs and §13 below.
+9. Add a WAF or IP allowlist on the ALB now that `demo.m8flow.ai` is a
+   real, memorable hostname rather than an unguessable ALB DNS name.
 
 ---
 
 ## 12. How to access everything
 
-**Frontend (the UI)**: `http://m8flow-demo.internal/` — via the shared
-ALB. This hostname is a placeholder (see below), not real DNS yet.
+**As of 2026-07-27, this is done and real** — `demo.m8flow.ai` is a live
+Route53 record, TLS is real (ACM-issued cert, HTTP redirects to HTTPS),
+and Keycloak's OAuth redirect URIs point at the real domain. No more
+placeholder hostname, no more `curl --resolve` needed.
 
-**Backend API**: `http://m8flow-demo.internal/api/v1.0/status` (health
-check) — same ALB, path-based routing to the same host.
+**Frontend (the UI)**: `https://demo.m8flow.ai/`
+
+**Backend API**: `https://demo.m8flow.ai/api/v1.0/status` (health check)
+— same ALB, same domain, path-based routing.
+
+`http://demo.m8flow.ai/` redirects to HTTPS automatically
+(`alb.ingress.kubernetes.io/ssl-redirect: "443"`).
+
+### How this was set up (reference, already done)
+
+```bash
+# 1. Request the cert (ca-central-1 - must match the ALB's region)
+aws acm request-certificate --domain-name demo.m8flow.ai --validation-method DNS --region ca-central-1
+
+# 2. DNS-validate it: describe-certificate gives you a CNAME to add to the
+#    m8flow.ai zone (Z1034023JNSNU37GIDOT, same AWS account - no cross-account
+#    access needed). Validates within a few minutes once the CNAME is live.
+aws acm describe-certificate --certificate-arn <arn> --region ca-central-1 \
+  --query "Certificate.DomainValidationOptions[0].ResourceRecord"
+
+# 3. Point demo.m8flow.ai at the ALB via a Route53 Alias record (not CNAME -
+#    Alias is the correct choice for pointing at an ALB from Route53 in the
+#    same account). Needs the ALB's own CanonicalHostedZoneId, not the
+#    Route53 zone's ID:
+aws elbv2 describe-load-balancers --region ca-central-1 \
+  --query "LoadBalancers[?contains(DNSName,'m8flowdemo')].{DNS:DNSName,ZoneId:CanonicalHostedZoneId}"
+
+# 4. Update both ingresses: real hostname, cert ARN, HTTPS listener + redirect
+helm upgrade m8flow-backend charts/m8flow-backend -n demo --reuse-values \
+  --set ingress.hostname=demo.m8flow.ai \
+  --set-string ingress.annotations."alb\.ingress\.kubernetes\.io/certificate-arn"=<cert-arn> \
+  --set-string ingress.annotations."alb\.ingress\.kubernetes\.io/listen-ports"='[{"HTTP":80}\,{"HTTPS":443}]' \
+  --set-string ingress.annotations."alb\.ingress\.kubernetes\.io/ssl-redirect"="443"
+# (repeat for m8flow-frontend)
+
+# 5. Fix Keycloak's OAuth redirect URIs for the real domain
+helm upgrade m8flow-backend charts/m8flow-backend -n demo --reuse-values \
+  --set publicBaseUrl=https://demo.m8flow.ai --set backend.urlForFrontend=https://demo.m8flow.ai
+helm upgrade m8flow-iam charts/m8flow-iam -n demo --reuse-values \
+  --set m8flowBackendUrl=https://demo.m8flow.ai --set m8flowBackendUrlForFrontend=https://demo.m8flow.ai
+```
+
+**Important gotcha hit doing step 5**: the custom Keycloak entrypoint only
+applies `M8FLOW_BACKEND_URL`/`M8FLOW_BACKEND_URL_FOR_FRONTEND` to the
+realm's redirect URIs during a *fresh* realm import — once the realm
+already exists (as ours did, from the original install), Keycloak's own
+import skips re-applying anything (`IGNORE_EXISTING` strategy), so setting
+these env vars on an already-imported realm has **no effect on the live
+client** until you patch it directly:
+
+```bash
+kubectl exec -n demo m8flow-iam-0 -- /opt/keycloak/bin/kcadm.sh config credentials \
+  --server http://localhost:8080 --realm master --user super-admin --password <retrieved-per-below>
+kubectl exec -n demo m8flow-iam-0 -- /opt/keycloak/bin/kcadm.sh get clients -r m8flow -q clientId=m8flow-backend --fields id,redirectUris
+kubectl exec -n demo m8flow-iam-0 -- /opt/keycloak/bin/kcadm.sh update clients/<id> -r m8flow \
+  -s 'redirectUris=["https://demo.m8flow.ai/*"]'
+kubectl exec -n demo m8flow-iam-0 -- /opt/keycloak/bin/kcadm.sh update clients/<id> -r m8flow \
+  -s 'attributes."post.logout.redirect.uris"=https://demo.m8flow.ai/*##https://demo.m8flow.ai/*'
+```
+
+If you ever recreate this realm from scratch (fresh install, not upgrade),
+the env vars alone are sufficient and this manual step isn't needed — it's
+only required because we're patching an environment that already existed
+before the real domain did.
 
 **Keycloak admin console**: **not currently exposed outside the cluster.**
 `m8flow-iam` only has a `ClusterIP` Service (port 6842), no Ingress. To
@@ -820,44 +883,17 @@ creds are in §4).
 **NATS monitoring** (port 8222) and **NATS UI** (`m8flow-nats-ui`, not
 currently installed): same pattern, `port-forward` for now.
 
-### Do you need a Route53 record?
+### Route53 — done, and what was deliberately left alone
 
-**Not to make it *work* — you already have that.** The ALB is real,
-provisioned, and actively routing traffic; `m8flow-demo.internal` is a
-placeholder hostname used via `--resolve`/`Host` header for verification,
-not a DNS record anywhere. You do need real DNS (and, alongside it, a real
-TLS cert) **before this is usable by anyone other than someone comfortable
-editing `/etc/hosts` or crafting `curl --resolve` commands** — a browser
-can't be pointed at a hostname with no DNS record without a local hosts
-file edit.
+`demo.m8flow.ai` is a new record, added 2026-07-27, in the `m8flow.ai`
+zone (`Z1034023JNSNU37GIDOT`) — same AWS account as this cluster, no
+cross-account access was needed.
 
-To do it properly:
-1. Decide the real hostname (e.g. `demo.m8flow.<yourdomain>` or similar —
-   the chart default `backendBaseUrl: https://qa.m8flow.ai/api/v1.0`
-   suggests `qa.m8flow.ai`/`m8flow.ai` may already be a domain your org
-   owns from the old ECS deployment; check before assuming that DNS zone
-   doesn't already exist).
-2. Request/validate an ACM certificate for that hostname in
-   `ca-central-1` (ACM certs for ALB must be in the same region as the
-   ALB).
-3. Add a Route53 **A record (Alias)** pointing at the ALB — get the exact
-   DNS name via `kubectl get ingress -n demo` or `aws elbv2
-   describe-load-balancers`. Alias records (not CNAME) are the correct
-   choice for pointing at an ALB from Route53 in the same account.
-4. Add the ACM cert ARN to both `m8flow-backend` and `m8flow-frontend`'s
-   ingress annotations (`alb.ingress.kubernetes.io/certificate-arn`) and
-   add `alb.ingress.kubernetes.io/listen-ports: '[{"HTTPS":443}]'` (and
-   decide whether to keep HTTP 80 open with a redirect-to-HTTPS
-   annotation, or close it).
-5. Update `ingress.hostname` on both charts from `m8flow-demo.internal` to
-   the real hostname, and `frontend`'s `backendBaseUrl` stays `/api/v1.0`
-   (relative — no change needed, that's the point of using a relative
-   path).
-6. This is also when Keycloak's OAuth redirect URIs need to be revisited —
-   set `M8FLOW_BACKEND_URL`/`M8FLOW_BACKEND_URL_FOR_FRONTEND` to the real
-   hostname so the custom entrypoint's redirect-URI logic produces correct
-   values (see §5's iam section — it worked without this for realm import,
-   but redirect URIs specifically do need a real, stable hostname).
+**`qa.m8flow.ai` was deliberately never touched.** Confirmed before doing
+anything: it's aliased to `m8flow-qa-main-alb-...us-east-2.elb.amazonaws.com`
+— the old ECS deployment, live for testing, in a completely different
+region (`us-east-2` vs this cluster's `ca-central-1`). Zero overlap with
+`demo.m8flow.ai`; nothing here reads, modifies, or depends on it.
 
 ---
 
@@ -897,16 +933,14 @@ users yet.** Specifics, so you can prioritize:
 
 ### Security
 
-- **Everything is plain HTTP, no TLS** — the ALB has no certificate, no
-  HTTPS listener. Any credentials, session cookies, or tokens (including
-  Keycloak's own auth flows) transit in cleartext. Fine for a private demo
-  behind AWS's own network perimeter; not acceptable once this carries
-  real user data or is reachable by anyone outside a trusted group. Fix
-  is §12's Route53/ACM steps above.
-- **The ALB is `internet-facing`** with **no WAF, no IP allowlist**. The
-  hostname isn't guessable, but "isn't guessable" is not the same as
-  "access-controlled." Anyone who obtains the ALB's DNS name (or the real
-  hostname once DNS exists) can reach it.
+- ~~Everything is plain HTTP, no TLS~~ — **fixed 2026-07-27**. Real ACM
+  cert, HTTPS listener, HTTP→HTTPS redirect, real domain (`demo.m8flow.ai`).
+  See §12.
+- **The ALB is `internet-facing`** with **no WAF, no IP allowlist**. Now
+  that there's a real, memorable hostname instead of an unguessable ALB
+  DNS name, this matters more than it did — anyone who knows or guesses
+  `demo.m8flow.ai` can reach it. Worth a WAF or IP allowlist before this
+  carries anything sensitive.
 - **Every application component (backend, nats-consumer, celery-worker,
   Keycloak) connects to RDS as the `postgres` master user** — not a
   scoped, least-privilege role per service. A compromise of any one
