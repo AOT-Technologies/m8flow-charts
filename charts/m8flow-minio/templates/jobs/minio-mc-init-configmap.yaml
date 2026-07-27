@@ -17,7 +17,7 @@ data:
     echo "Waiting for MinIO..."
     MC_USER="${MINIO_ROOT_USER}"
     MC_PASS="${MINIO_ROOT_PASSWORD}"
-    MC_SERVICE_URL= "${MINIO_SERVICE_URL}"
+    MC_SERVICE_URL="${MINIO_SERVICE_URL}"
     until mc alias set local "$MC_SERVICE_URL" "$MC_USER" "$MC_PASS" >/dev/null 2>&1; do
       sleep 1
     done

@@ -85,6 +85,11 @@ spec:
                 configMapKeyRef:
                   name: {{ include "common.names.fullname" . }}
                   key: M8FLOW_DEFAULT_TENANT_ID
+            - name: M8FLOW_NATS_URL
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "common.names.fullname" . }}
+                  key: M8FLOW_NATS_URL
             - name: M8FLOW_NATS_ENABLED
               valueFrom:
                 configMapKeyRef:
@@ -105,11 +110,6 @@ spec:
                 configMapKeyRef:
                   name: {{ include "common.names.fullname" . }}
                   key: M8FLOW_BACKEND_CELERY_ENABLED
-            - name: M8FLOW_BACKEND_RUNNING_IN_CELERY_WORKER
-              valueFrom:
-                configMapKeyRef:
-                  name: {{ include "common.names.fullname" . }}
-                  key: M8FLOW_BACKEND_RUNNING_IN_CELERY_WORKER
             - name: SPIFFWORKFLOW_BACKEND_AUTH_CONFIGS__0__uri
               valueFrom:
                 configMapKeyRef:
@@ -150,6 +150,11 @@ spec:
                 configMapKeyRef:
                   name: {{ include "common.names.fullname" . }}
                   key: M8FLOW_NATS_STREAM_NAME
+            - name: M8FLOW_NATS_DURABLE_NAME
+              valueFrom:
+                configMapKeyRef:
+                  name: {{ include "common.names.fullname" . }}
+                  key: M8FLOW_NATS_DURABLE_NAME
             - name: M8FLOW_BACKEND_OPEN_ID_IS_AUTHORITY_FOR_USER_GROUPS
               valueFrom:
                 configMapKeyRef:
@@ -165,21 +170,6 @@ spec:
                 configMapKeyRef:
                   name: {{ include "common.names.fullname" . }}
                   key: M8FLOW_BACKEND_CORS_ALLOW_ORIGINS
-            - name: M8FLOW_NATS_FETCH_BATCH
-              valueFrom:
-                configMapKeyRef:
-                  name: {{ include "common.names.fullname" . }}
-                  key: M8FLOW_NATS_FETCH_BATCH
-            - name: M8FLOW_BACKEND_CORS_ALLOW_ORIGINS
-              valueFrom:
-                configMapKeyRef:
-                  name: {{ include "common.names.fullname" . }}
-                  key: M8FLOW_BACKEND_CORS_ALLOW_ORIGINS
-            - name: SPIFFWORKFLOW_BACKEND_AUTH_CONFIGS__0__internal_uri
-              valueFrom:
-                configMapKeyRef:
-                  name: {{ include "common.names.fullname" . }}
-                  key: SPIFFWORKFLOW_BACKEND_AUTH_CONFIGS__0__internal_uri
             - name: M8FLOW_BACKEND_ENCRYPTION_LIB
               valueFrom:
                 configMapKeyRef:
@@ -215,16 +205,6 @@ spec:
                 configMapKeyRef:
                   name: {{ include "common.names.fullname" . }}
                   key: SPIFFWORKFLOW_BACKEND_AUTH_CONFIGS__1__client_id
-            - name: M8FLOW_BACKEND_PERMISSIONS_FILE_ABSOLUTE_PATH
-              valueFrom:
-                configMapKeyRef:
-                  name: {{ include "common.names.fullname" . }}
-                  key: M8FLOW_BACKEND_PERMISSIONS_FILE_ABSOLUTE_PATH
-            - name: M8FLOW_SQLALCHEMY_ECHO
-              valueFrom:
-                configMapKeyRef:
-                  name: {{ include "common.names.fullname" . }}
-                  key: M8FLOW_SQLALCHEMY_ECHO
             - name: M8FLOW_BACKEND_PERMISSIONS_FILE_ABSOLUTE_PATH
               valueFrom:
                 configMapKeyRef:
@@ -320,11 +300,6 @@ spec:
                 configMapKeyRef:
                   name: {{ include "common.names.fullname" . }}
                   key: MINIO_ENDPOINT
-            - name: MINIO_ENDPOINT
-              valueFrom:
-                configMapKeyRef:
-                  name: {{ include "common.names.fullname" . }}
-                  key: MINIO_ENDPOINT
             - name: SPIFFWORKFLOW_BACKEND_AUTH_CONFIGS__1__identifier
               valueFrom:
                 configMapKeyRef:
@@ -370,11 +345,6 @@ spec:
                 secretKeyRef:
                   name: {{ include "common.names.fullname" . }}
                   key: M8FLOW_BACKEND_DATABASE_URI
-            - name: M8FLOW_BACKEND_UPGRADE_DB
-              valueFrom:
-                configMapKeyRef:
-                  name: {{ include "common.names.fullname" . }}
-                  key: M8FLOW_BACKEND_UPGRADE_DB
             - name: M8FLOW_BACKEND_SW_UPGRADE_DB
               valueFrom:
                 configMapKeyRef:
@@ -416,7 +386,7 @@ spec:
           volumeMounts:
             - name: templates
               mountPath: /data/templates
-            - name: process_models
+            - name: process-models
               mountPath: /data/process_models
             {{- if .Values.extraVolumeMounts }}
             {{- include "common.tplvalues.render" (dict "value" .Values.extraVolumeMounts "context" $) | nindent 12 }}
@@ -426,10 +396,10 @@ spec:
             {{- end }}
       volumes:
       {{- if not .Values.processModels.persistence.enabled }}
-      - name: process_models
+      - name: process-models
         emptyDir: {}
       {{- else if .Values.processModels.persistence.existingClaim }}
-      - name: process_models
+      - name: process-models
         persistentVolumeClaim:
           claimName: {{ printf "%s" (tpl .Values.processModels.persistence.existingClaim .) }}
       {{- end }}
@@ -475,7 +445,7 @@ spec:
     - apiVersion: v1
       kind: PersistentVolumeClaim
       metadata:
-        name: process_models
+        name: process-models
         {{- if .Values.processModels.persistence.annotations }}
         annotations: {{- include "common.tplvalues.render" (dict "value" .Values.processModels.persistence.annotations "context" $) | nindent 10 }}
         {{- end }}

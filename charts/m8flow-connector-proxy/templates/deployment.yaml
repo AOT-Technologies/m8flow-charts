@@ -148,7 +148,7 @@ spec:
           resources: {{- include "common.resources.preset" (dict "type" .Values.resourcesPreset) | nindent 12 }}
           {{- end }}
           volumeMounts:
-            - name: smtp_attachments
+            - name: smtp-attachments
               mountPath: /app/data/email_attachments
               subPath: email_attachments
             {{- if .Values.extraVolumeMounts }}
@@ -159,10 +159,10 @@ spec:
             {{- end }}
       volumes:
       {{- if not .Values.persistence.enabled }}
-      - name: smtp_attachments
+      - name: smtp-attachments
         emptyDir: {}
       {{- else if .Values.persistence.existingClaim }}
-      - name: smtp_attachments
+      - name: smtp-attachments
         persistentVolumeClaim:
           claimName: {{ printf "%s" (tpl .Values.persistence.existingClaim .) }}
       {{- end }}
@@ -175,7 +175,7 @@ spec:
     - apiVersion: v1
       kind: PersistentVolumeClaim
       metadata:
-        name: smtp_attachments
+        name: smtp-attachments
         {{- if .Values.persistence.annotations }}
         annotations: {{- include "common.tplvalues.render" (dict "value" .Values.persistence.annotations "context" $) | nindent 10 }}
         {{- end }}

@@ -658,6 +658,7 @@ nats:
   user: ""
   password: ""
   streamName: ""
+  durableName: "m8flow-nats-consumer"
   fetchBatch: "10"
   fetchTimeout: "5"
   dedupBucket: "m8flow-dedup"

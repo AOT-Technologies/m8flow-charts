@@ -1,6 +1,6 @@
 dependencies:
 - name: common
-  repository: https://charts.bitnami.com/bitnami
-  version: 2.27.0
-digest: sha256:19b8483e731784bfe20a4d8d60dea334748d9a44d6661eeecffc3e8c15ff98c7
-generated: "2026-06-22T22:26:47.678853-07:00"
+  repository: oci://registry-1.docker.io/m8flow
+  version: 1.0.0
+digest: sha256:6fae3a4666a6168e98d60edbf748dcaf5f9f45c88061abb027ce9300add37f50
+generated: "2026-07-27T11:51:27.93496+05:30"

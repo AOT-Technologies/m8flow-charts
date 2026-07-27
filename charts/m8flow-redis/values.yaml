@@ -228,11 +228,11 @@ existingSecret: ""
 ##    maxUnavailable: 25%
 ##
 
+## StatefulSet updateStrategy — NOT the same shape as a Deployment's. maxSurge/
+## maxUnavailable are Deployment-only and are rejected by the API for a
+## StatefulSet; the only valid rollingUpdate field here is `partition`.
 updateStrategy:
   type: RollingUpdate
-  rollingUpdate:
-    maxSurge: 25%
-    maxUnavailable: 25%
 ##Redis configmap configuration
 configMap:
   redis_conf: |
