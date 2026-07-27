@@ -46,12 +46,16 @@ pass (2026-07-27) — see §6 and §7 for exactly which.
 | Storage class that does NOT work | `gp2` — exists as a StorageClass object but has no EBS CSI driver behind it; any PVC using it hangs `Pending` forever. See §8. |
 | Docker org | `docker.io/m8flow/*` — public, 7 repos: `m8flow-backend`, `m8flow-frontend`, `m8flow-keycloak` *(not `keycloak`!)*, `m8flow-connector-proxy`, `mcp-server`, `common`, `m8flow-python-base` |
 
-As of 2026-07-27 (second pass, same day): `m8flow-backend` and
-`m8flow-nats-consumer` are both healthy and stable (verified `/api/v1.0/status`
-returns 200 for backend; nats-consumer logs "Consumer loop started" and is
-subscribed to its JetStream stream). Neither was actually blocked by a
-Docker image bug — see §6 for the real root causes and §7 for what's
-genuinely still open.
+As of 2026-07-27 (second pass, same day): `m8flow-backend`,
+`m8flow-nats-consumer`, `m8flow-celery-worker`, and `m8flow-iam` (Keycloak)
+are all healthy and stable (verified `/api/v1.0/status` returns 200 for
+backend; nats-consumer logs "Consumer loop started" and is subscribed to
+its JetStream stream; celery-worker logs `celery@... ready`; Keycloak
+serves a live 200 on its `m8flow` realm's OIDC discovery endpoint). None of
+these were actually blocked by a Docker image bug as first suspected — see
+§6 for the real root causes and §7 for what's genuinely still open. 6 of 7
+components on the team's "required" list are done — only `m8flow-frontend`
+remains, which needs the ALB/ingress wiring described in §5.
 
 Releases currently installed in `demo`, and their real health, as of last
 verification — this will go stale, treat it as a snapshot:
@@ -308,34 +312,96 @@ taxonomy can confirm.
 Confirmed healthy as of 2026-07-27 (connects, creates its JetStream stream
 and durable consumer, "Consumer loop started").
 
-### iam (Keycloak), frontend, celery-worker, celery-flower
+### celery-worker
 
-Not yet installed. Backend is no longer the blocker (it's healthy as of
-2026-07-27) — these are just next in line. When you get there:
-- **celery-worker and celery-flower import the same backend app as
-  nats-consumer does** (`from m8flow_backend.app import app`) — they need
-  the *exact same* shared-secret treatment described in §4 and the
-  nats-consumer install command in §5: same `backend.encryptionKey`, same
-  `flask.sessionSecretKey`, same `backend.databaseUri`, same
-  `backend.bpmnSpecAbsoluteDir=/app/process_models`, and (if either connects
-  to NATS directly rather than only through Celery/Redis) the same
-  credentialed `nats.url`. celery-worker also runs through
-  `run_m8flow_celery_worker.sh`, which had the identical
-  `is_running_in_container()` bug described in §7 — already fixed in
-  `m8flow`'s source; set `M8FLOW_BACKEND_USE_UV=false` via `extraEnvVars` on
-  this chart too until a new image is built from the fixed source.
-- **Keycloak image is wrong in the chart's defaults** — override
-  `image.repository=m8flow/m8flow-keycloak` (not `m8flow/keycloak`, which
-  doesn't exist) and `image.tag` to a real published tag (check
-  `docker.io/m8flow/m8flow-keycloak` tags — `1.0.6-rc` was newest as of this
-  writing, not the chart's default `26.3.3-debian-12-r0`).
-- Keycloak's realm auto-imports from a file baked into that custom image
-  (`m8flow-backend/keycloak/realm_exports/m8flow-tenant-template.json`) — no
-  separate Helm-side realm-import step needed, but the entrypoint script
-  that does this reads `M8FLOW_BACKEND_URL`/`M8FLOW_BACKEND_URL_FOR_FRONTEND`
-  env vars to set OAuth redirect URIs correctly, which means you need a real
-  reachable hostname for backend/frontend (i.e. the ALB) before Keycloak's
-  realm import will produce working redirect URIs.
+Confirmed healthy as of 2026-07-27 — `celery@... ready`, connected to
+`redis://m8flow-redis:6379/0`, registered its tasks. This chart had never
+been installed before this pass, so it carried a large number of latent
+gaps only a real install surfaces (see §6): 11 env vars the Deployment
+referenced but that were never defined in `configmap.yaml`/`secrets.yaml`
+at all, a duplicate env entry, `extraVolumes` defaulting to PVCs with an
+empty `claimName`, an underscore in a volume name, a `containerPorts` vs
+`containerPort` typo blocking templating outright, and
+`celery.brokerUrl`/`resultBackend` hardcoded to a `redis://redis:6379/0`
+hostname that doesn't exist in this environment.
+
+Install needs the *same* shared secrets as backend (§4): same
+`backend.encryptionKey`, `flask.sessionSecretKey`, `database.uri` (this
+chart's key is `database.uri`, not `backend.databaseUri` like other
+charts — an inconsistency worth knowing about, not "fixed" since it's not
+wrong, just different), and the same credentialed `nats.url`:
+
+```bash
+helm install m8flow-celery-worker charts/m8flow-celery-worker -n demo \
+  --set-file database.uri=<path-to-file-with-same-db-uri-as-backend> \
+  --set-file backend.encryptionKey=<path-to-file-with-same-key-as-backend> \
+  --set-file flask.sessionSecretKey=<path-to-file-with-same-key-as-backend> \
+  --set-file nats.url=<path-to-file-with-credentialed-nats-url> \
+  --set redis.host="m8flow-redis"
+```
+
+celery-worker also runs through `run_m8flow_celery_worker.sh`, which had
+the identical `is_running_in_container()` bug described in §7 — already
+fixed in `m8flow`'s source; `M8FLOW_BACKEND_USE_UV=false` is now baked into
+this chart's `extraEnvVars` default (as it is for backend/nats-consumer),
+safe to keep even once a rebuilt image includes the source fix.
+
+### iam (Keycloak)
+
+Confirmed healthy as of 2026-07-27 — real Keycloak 26.6.1 server up, the
+`m8flow` realm imported, and a live `HTTP 200` from
+`m8flow-iam:6842/realms/m8flow/.well-known/openid-configuration` verified
+from another pod. This chart, too, had never been installed before —
+unusually gap-ridden even by this repo's standards (§6 has the full list):
+no `service.yaml` or `serviceaccount.yaml` at all, two named-template
+references to helpers that didn't exist, a StatefulSet selector that
+didn't match its own pod template (hard validation error), a `{{-
+include }}` trim marker eating a required space and producing invalid
+YAML, a UID/GID mismatch (chart defaulted to Bitnami's usual 1001, but
+this custom image's actual user is 1000 — copied from Bitnami's own
+Keycloak chart along with a `prepareWriteDirs` init container that
+targeted `/opt/bitnami/keycloak/*` paths that don't exist in this image at
+all, since it's built on the standard upstream Keycloak image instead),
+empty `command`/`args` (the custom entrypoint forwards straight to `kc.sh
+"$@"` — with nothing, `kc.sh` just prints usage and never starts; needs
+`start --import-realm`, and specifically `--import-realm` or the realm
+file the entrypoint prepares is silently never imported), an empty
+`proxyHeaders` default Keycloak rejects outright, and an
+`externalDatabase.user` default (`bn_keycloak`) that doesn't exist on this
+repo's RDS instance (only a `postgres` master user was ever created).
+
+```bash
+helm dependency update charts/m8flow-iam
+helm install m8flow-iam charts/m8flow-iam -n demo \
+  --set image.repository=m8flow/m8flow-keycloak \
+  --set image.tag=1.0.6-rc \
+  --set httpEnabled=true \
+  --set externalDatabase.host=m8flow-postgres.ccizdidwz3tj.ca-central-1.rds.amazonaws.com \
+  --set-file externalDatabase.password=<path-to-file-with-rds-master-password>
+```
+
+`image.tag` — check `docker.io/m8flow/m8flow-keycloak` tags for the newest;
+`1.0.6-rc` was current as of this writing, not the chart's default
+`26.3.3-debian-12-r0`. Admin password is auto-generated by the chart itself
+(`common.secrets.passwords.manage`, preserved across upgrades) — no need to
+supply one manually; retrieve it from the `KEYCLOAK_ADMIN_PASSWORD` key in
+the `m8flow-iam` secret if you need to log in as `user-admin`.
+
+The realm import worked here **without** a real ALB/hostname in place
+(`hostnameStrict: false` lets Keycloak resolve dynamically from request
+headers) — the earlier assumption that ALB had to exist first for realm
+import to produce a working configuration turned out to be overly
+cautious. Revisit OAuth redirect URIs once the ALB and frontend exist, but
+don't block installing Keycloak on having them first.
+
+### frontend, celery-flower
+
+Not yet installed. Frontend is next — needs the ALB/ingress wiring below.
+celery-flower is lower priority (not in the "required" set) but will need
+the same treatment as celery-worker above when you get to it, plus its own
+identical `redis://redis:6379/0` hardcoded-hostname bug already fixed
+pre-emptively in its chart defaults (§6).
+
 - Frontend and backend both default `appRoutingStrategy`/paths to a
   **shared, path-based ALB** (`/api` → backend, `/` → frontend) — set the
   same `ingress.hostname` on both plus a shared
@@ -374,6 +440,8 @@ above looks unnecessary, it's explained here.
 | `m8flow-nats-consumer` | `values.yaml` key was `nats.Url` (capital U) but `templates/secrets.yaml` and everyone's install commands naturally try lowercase `nats.url` — silently creates an unused sibling key instead of erroring, so the NATS URL never actually updates no matter what you `--set`. | Renamed to lowercase `nats.url`, matching every other chart's convention |
 | `m8flow-nats-consumer` | `values.yaml` defaults for `backend.bpmnSpecAbsoluteDir`, `backend.encryptionKey`, `backend.databaseUri`, `flask.sessionSecretKey` were all `""`, unlike `m8flow-backend`'s chart which has a real default for the BPMN dir. A bare install (without manually passing the same values used for backend) crash-loops through a sequence of different `ConfigurationError`/`KeyError` messages, one per missing field, each looking like a distinct bug. | `bpmnSpecAbsoluteDir` now defaults to `/app/process_models`, matching backend. The others don't have safe defaults (they're secrets) — see §4 and the install command in §5, which now shows the complete required field list explicitly. |
 | `m8flow-nats` | Deployment `args` hardcode `--user=$(M8FLOW_NATS_USER) --pass=$(M8FLOW_NATS_PASSWORD)`, but the chart never defined an `env:` block populating those two variables — only the generic `extraEnvVars` escape hatch existed, and nothing used it at install time. Kubernetes leaves `$(VAR)` references **unsubstituted as literal text** when no matching env var exists, so the server was actually authenticating with the literal strings `"$(M8FLOW_NATS_USER)"`/`"$(M8FLOW_NATS_PASSWORD)"` — which no real client could ever match, causing `Authorization Violation` for every connecting client. | Added `templates/secrets.yaml` (auto-generates `auth.username`/`auth.password` via `randAlphaNum 32` on first install, preserved across upgrades via `lookup` so credentials don't rotate on every `helm upgrade`; respects `auth.existingSecret` if you'd rather manage it externally) and wired `M8FLOW_NATS_USER`/`M8FLOW_NATS_PASSWORD` into the Deployment's `env:`. Every client's `nats.url` must now be `nats://<user>:<password>@m8flow-nats:4222` — see §4. |
+| `m8flow-celery-worker` | Never installed before this pass — 11 env vars the Deployment referenced (`M8FLOW_NATS_ENABLED`, `REDIS_HOST`, `M8FLOW_DEFAULT_TENANT_ID`, etc.) were never defined in `configmap.yaml`/`secrets.yaml` at all, a duplicate `M8FLOW_BACKEND_RUN_BACKGROUND_SCHEDULER_IN_CREATE_APP` env entry, a `containerPort.enabled` typo (should be `containerPorts`, plural) blocking templating entirely, `extraVolumes` defaulting to PVCs with an empty `claimName`, an underscore in a volume name (`process_models`), and `celery.brokerUrl`/`resultBackend` hardcoded to `redis://redis:6379/0` (wrong hostname for this environment). | Added the missing configmap/secret keys and matching values.yaml fields, deduplicated the env entry, fixed the typo, changed `extraVolumes` to `emptyDir` (matching how this demo runs everywhere else), renamed the volume to `process-models`, fixed the redis hostname to `m8flow-redis` (same fix applied pre-emptively to `m8flow-celery-flower`, not yet installed). |
+| `m8flow-iam` | Never installed before this pass — no `service.yaml` or `serviceaccount.yaml` existed at all (chart couldn't have worked even with perfect config), two named-template calls (`m8flow-iam.imagePullSecrets`, `m8flow-iam.image`) to helpers that were never defined, StatefulSet `selector` used `component: keycloak`/`part-of: keycloak` but the pod template's actual labels are `component: m8flow-iam`/`part-of: m8flow` (selector-doesn't-match-template is a hard K8s validation error), `serviceName: {{- include ... }}` — the `-` trim ate the required space producing invalid YAML, `containerSecurityContext`/`podSecurityContext` defaulted to uid/gid 1001 (copied from Bitnami's own Keycloak chart) but this custom image's real user is 1000 (confirmed by inspecting the image), same copy-paste origin left a `defaultInitContainers.prepareWriteDirs` referencing a nonexistent helper and mounting emptyDirs at `/opt/bitnami/keycloak/*` — a path this image doesn't have (it's built on upstream Keycloak's own image layout, `/opt/keycloak`), `command`/`args` both defaulted to `[]` so the custom entrypoint's `kc.sh "$@"` got zero arguments and just printed usage instead of starting, `proxyHeaders` defaulted to `""` which Keycloak rejects outright, and `externalDatabase.user` defaulted to `bn_keycloak`, a role that doesn't exist on this repo's RDS instance. | Authored the two missing template files, defined the two missing helpers, fixed the selector to match the template, removed the errant `-`, changed uid/gid defaults to 1000, disabled the mismatched init container and set `readOnlyRootFilesystem: false`, set `args: [start, --import-realm]`, set `proxyHeaders: xforwarded`, changed `externalDatabase.user` default to `postgres` (matching what backend/nats-consumer already use). |
 
 ---
 
