@@ -81,7 +81,10 @@ Dependencies matter here — install roughly in this order:
 | `m8flow-nats-consumer` | ✅ healthy | logs "Consumer loop started", subscribed to its JetStream stream. Needed its own copies of several shared secrets the chart's defaults leave empty — see operations guide §5/§6 |
 | `m8flow-celery-worker` | ✅ healthy | `celery@... ready`, registered its tasks, connected to `redis://m8flow-redis:6379/0`. Chart had never been installed before — needed extensive gap-filling (11 env vars referenced but never defined, a duplicate env key, broken default PVC volumes, wrong hardcoded redis hostname) |
 | `m8flow-iam` (Keycloak) | ✅ healthy | Real Keycloak 26.6.1 server up, `m8flow` realm imported, verified live `HTTP 200` from another pod. Also never installed before — missing Service/ServiceAccount templates entirely, wrong UID (1001 vs the image's actual 1000), missing start args (`kc.sh` needs `start --import-realm` or it just prints usage), wrong DB user default |
-| `m8flow-frontend`, `m8flow-celery-flower` | not yet installed | frontend is next (needs ALB/ingress wiring); celery-flower is lower priority (not required) |
+| `m8flow-frontend` | ✅ healthy | Deployed behind a shared ALB with backend (path-based: `/api` → backend, `/` → frontend) — verified with real HTTP traffic through the actual provisioned ALB, not just in-cluster Service calls. Found two real bugs doing this: every chart's `ingress.yaml` called an undefined `common` library helper (invisible until a real `ingressClassName` was set), and backend's default `ingress.path: "/api"` had no wildcard, so real API calls were silently served the frontend's `index.html` instead of routing correctly — see operations guide §6 |
+| `m8flow-celery-flower` | not yet installed | lower priority (not in the "required" set); needs the same shared-secret treatment as celery-worker |
+
+**All 7 components on the team's "required" tracking-sheet list are now deployed and healthy.**
 
 `m8flow-qa-jira-mcp`, `m8flow-qa-mcp-server-service`, `m8flow-qa-notification-worker`
 (from the team's tracking sheet) have **no Helm chart in this repo at all** —

@@ -46,16 +46,18 @@ pass (2026-07-27) — see §6 and §7 for exactly which.
 | Storage class that does NOT work | `gp2` — exists as a StorageClass object but has no EBS CSI driver behind it; any PVC using it hangs `Pending` forever. See §8. |
 | Docker org | `docker.io/m8flow/*` — public, 7 repos: `m8flow-backend`, `m8flow-frontend`, `m8flow-keycloak` *(not `keycloak`!)*, `m8flow-connector-proxy`, `mcp-server`, `common`, `m8flow-python-base` |
 
-As of 2026-07-27 (second pass, same day): `m8flow-backend`,
-`m8flow-nats-consumer`, `m8flow-celery-worker`, and `m8flow-iam` (Keycloak)
-are all healthy and stable (verified `/api/v1.0/status` returns 200 for
-backend; nats-consumer logs "Consumer loop started" and is subscribed to
-its JetStream stream; celery-worker logs `celery@... ready`; Keycloak
-serves a live 200 on its `m8flow` realm's OIDC discovery endpoint). None of
-these were actually blocked by a Docker image bug as first suspected — see
-§6 for the real root causes and §7 for what's genuinely still open. 6 of 7
-components on the team's "required" list are done — only `m8flow-frontend`
-remains, which needs the ALB/ingress wiring described in §5.
+As of 2026-07-27 (second pass, same day): **all 7 components on the team's
+"required" tracking-sheet list are deployed and healthy** —
+`m8flow-backend`, `m8flow-connector-proxy`, `m8flow-celery-worker`,
+`m8flow-frontend`, `m8flow-iam` (Keycloak), `m8flow-minio`, and
+`m8flow-nats-consumer`. Frontend and backend share a real, provisioned AWS
+ALB with working path-based routing, verified with actual HTTP traffic
+through the ALB itself. None of backend/nats-consumer/celery-worker/iam
+were actually blocked by a Docker image bug as first suspected — see §6
+for the real root causes (mostly incomplete chart wiring that had simply
+never been exercised by a real install before) and §7 for what's genuinely
+still open (mostly optional components: celery-flower, and charts that
+don't exist yet at all for mcp-server-service/jira-mcp/notification-worker).
 
 Releases currently installed in `demo`, and their real health, as of last
 verification — this will go stale, treat it as a snapshot:
@@ -394,23 +396,72 @@ import to produce a working configuration turned out to be overly
 cautious. Revisit OAuth redirect URIs once the ALB and frontend exist, but
 don't block installing Keycloak on having them first.
 
-### frontend, celery-flower
+### frontend + shared ALB
 
-Not yet installed. Frontend is next — needs the ALB/ingress wiring below.
+Confirmed healthy as of 2026-07-27 — **all 7 "required" components on the
+team's tracking sheet are now deployed and healthy.** Frontend and backend
+share one real, provisioned AWS ALB with path-based routing, verified with
+actual HTTP traffic through the ALB itself (not just in-cluster Service
+traffic): frontend serves its `index.html` on `/`, backend answers
+`{"ok":true,...}` on `/api/v1.0/status`, same hostname, same ALB.
+
+No real domain/Route53 zone exists for this cluster yet, so this uses a
+placeholder hostname (`m8flow-demo.internal`) that only resolves via an
+explicit `Host` header or `curl --resolve` — there is nothing to fix here,
+just be aware you can't type the hostname into a browser directly without
+either setting up real DNS or editing your local hosts file to point it at
+the ALB's IP.
+
+```bash
+NATS_USER=... NATS_PASS=... ENCRYPTION_KEY=... SESSION_KEY=...   # same as backend, see §4/§5
+
+helm install m8flow-frontend charts/m8flow-frontend -n demo \
+  --set ingress.ingressClassName=alb \
+  --set ingress.hostname=m8flow-demo.internal \
+  --set-string ingress.annotations."alb\.ingress\.kubernetes\.io/scheme"=internet-facing \
+  --set-string ingress.annotations."alb\.ingress\.kubernetes\.io/target-type"=ip \
+  --set-string ingress.annotations."alb\.ingress\.kubernetes\.io/group\.name"=m8flow-demo \
+  --set backendBaseUrl=/api/v1.0
+
+helm upgrade m8flow-backend charts/m8flow-backend -n demo --reuse-values \
+  --set ingress.ingressClassName=alb \
+  --set ingress.hostname=m8flow-demo.internal \
+  --set-string ingress.annotations."alb\.ingress\.kubernetes\.io/scheme"=internet-facing \
+  --set-string ingress.annotations."alb\.ingress\.kubernetes\.io/target-type"=ip \
+  --set-string ingress.annotations."alb\.ingress\.kubernetes\.io/group\.name"=m8flow-demo
+```
+
+`backendBaseUrl=/api/v1.0` is deliberately a **relative** path, not an
+absolute URL — the chart's own default
+(`https://qa.m8flow.ai/api/v1.0`) is a real external domain left over from
+the old ECS deployment, not something that resolves to this cluster.
+Since frontend and backend share one ALB, a relative path resolves against
+whatever origin the browser actually used to reach the frontend, avoiding
+any hardcoded-domain/CORS issue entirely — works regardless of what real
+hostname eventually replaces the placeholder above.
+
+**On Git Bash / MSYS on Windows**: `--set backendBaseUrl=/api/v1.0` is
+exactly the kind of value MSYS silently rewrites into a Windows path (see
+§9) — prefix with `MSYS_NO_PATHCONV=1` or you'll get
+`C:/Program Files/Git/api/v1.0` baked into the frontend's rendered HTML
+with no error to indicate anything went wrong.
+
+Two real bugs found deploying this (full detail in §6): every chart's
+`ingress.yaml` called a `common` library helper
+(`common.ingress.supportsIngressClassname`) that was never actually
+defined in the published chart — invisible until now because
+`ingressClassName` defaulted to empty everywhere, short-circuiting the
+call. And backend's default `ingress.path: "/api"` (no wildcard) only
+matches the *exact* path `/api` on an AWS ALB, not `/api/anything` — every
+real API call silently fell through to frontend's catch-all rule and got
+served `index.html` instead of a 404, which is what actually caught this
+(a JSON API returning an HTML page is a much louder signal than a normal
+error would have been).
+
 celery-flower is lower priority (not in the "required" set) but will need
-the same treatment as celery-worker above when you get to it, plus its own
-identical `redis://redis:6379/0` hardcoded-hostname bug already fixed
-pre-emptively in its chart defaults (§6).
-
-- Frontend and backend both default `appRoutingStrategy`/paths to a
-  **shared, path-based ALB** (`/api` → backend, `/` → frontend) — set the
-  same `ingress.hostname` on both plus a shared
-  `alb.ingress.kubernetes.io/group.name` annotation so the AWS Load Balancer
-  Controller merges them into one ALB instead of two. Also set
-  `ingress.ingressClassName=alb` on both — confirmed via
-  `kubectl get ingressclass` that `alb` is the registered class name in this
-  cluster; the chart's default is empty and won't get picked up by the
-  controller at all otherwise.
+the same shared-secret treatment as celery-worker above when you get to
+it — its own identical `redis://redis:6379/0` hardcoded-hostname bug is
+already fixed pre-emptively in its chart defaults (§6).
 
 ---
 
@@ -442,6 +493,8 @@ above looks unnecessary, it's explained here.
 | `m8flow-nats` | Deployment `args` hardcode `--user=$(M8FLOW_NATS_USER) --pass=$(M8FLOW_NATS_PASSWORD)`, but the chart never defined an `env:` block populating those two variables — only the generic `extraEnvVars` escape hatch existed, and nothing used it at install time. Kubernetes leaves `$(VAR)` references **unsubstituted as literal text** when no matching env var exists, so the server was actually authenticating with the literal strings `"$(M8FLOW_NATS_USER)"`/`"$(M8FLOW_NATS_PASSWORD)"` — which no real client could ever match, causing `Authorization Violation` for every connecting client. | Added `templates/secrets.yaml` (auto-generates `auth.username`/`auth.password` via `randAlphaNum 32` on first install, preserved across upgrades via `lookup` so credentials don't rotate on every `helm upgrade`; respects `auth.existingSecret` if you'd rather manage it externally) and wired `M8FLOW_NATS_USER`/`M8FLOW_NATS_PASSWORD` into the Deployment's `env:`. Every client's `nats.url` must now be `nats://<user>:<password>@m8flow-nats:4222` — see §4. |
 | `m8flow-celery-worker` | Never installed before this pass — 11 env vars the Deployment referenced (`M8FLOW_NATS_ENABLED`, `REDIS_HOST`, `M8FLOW_DEFAULT_TENANT_ID`, etc.) were never defined in `configmap.yaml`/`secrets.yaml` at all, a duplicate `M8FLOW_BACKEND_RUN_BACKGROUND_SCHEDULER_IN_CREATE_APP` env entry, a `containerPort.enabled` typo (should be `containerPorts`, plural) blocking templating entirely, `extraVolumes` defaulting to PVCs with an empty `claimName`, an underscore in a volume name (`process_models`), and `celery.brokerUrl`/`resultBackend` hardcoded to `redis://redis:6379/0` (wrong hostname for this environment). | Added the missing configmap/secret keys and matching values.yaml fields, deduplicated the env entry, fixed the typo, changed `extraVolumes` to `emptyDir` (matching how this demo runs everywhere else), renamed the volume to `process-models`, fixed the redis hostname to `m8flow-redis` (same fix applied pre-emptively to `m8flow-celery-flower`, not yet installed). |
 | `m8flow-iam` | Never installed before this pass — no `service.yaml` or `serviceaccount.yaml` existed at all (chart couldn't have worked even with perfect config), two named-template calls (`m8flow-iam.imagePullSecrets`, `m8flow-iam.image`) to helpers that were never defined, StatefulSet `selector` used `component: keycloak`/`part-of: keycloak` but the pod template's actual labels are `component: m8flow-iam`/`part-of: m8flow` (selector-doesn't-match-template is a hard K8s validation error), `serviceName: {{- include ... }}` — the `-` trim ate the required space producing invalid YAML, `containerSecurityContext`/`podSecurityContext` defaulted to uid/gid 1001 (copied from Bitnami's own Keycloak chart) but this custom image's real user is 1000 (confirmed by inspecting the image), same copy-paste origin left a `defaultInitContainers.prepareWriteDirs` referencing a nonexistent helper and mounting emptyDirs at `/opt/bitnami/keycloak/*` — a path this image doesn't have (it's built on upstream Keycloak's own image layout, `/opt/keycloak`), `command`/`args` both defaulted to `[]` so the custom entrypoint's `kc.sh "$@"` got zero arguments and just printed usage instead of starting, `proxyHeaders` defaulted to `""` which Keycloak rejects outright, and `externalDatabase.user` defaulted to `bn_keycloak`, a role that doesn't exist on this repo's RDS instance. | Authored the two missing template files, defined the two missing helpers, fixed the selector to match the template, removed the errant `-`, changed uid/gid defaults to 1000, disabled the mismatched init container and set `readOnlyRootFilesystem: false`, set `args: [start, --import-realm]`, set `proxyHeaders: xforwarded`, changed `externalDatabase.user` default to `postgres` (matching what backend/nats-consumer already use). |
+| Every chart with an `ingress.yaml` (10 charts) | `{{- if and .Values.ingress.ingressClassName (eq "true" (include "common.ingress.supportsIngressClassname" .)) }}` — the `common` library chart (pulled from `oci://registry-1.docker.io/m8flow/common`, v1.0.0) never actually defines `common.ingress.supportsIngressClassname`. Invisible in every chart until now because `ingress.ingressClassName` defaulted to `""` everywhere; Go template's `and` short-circuits on the first falsy operand, so the broken `include` was never actually evaluated. The moment you set a real `ingressClassName` (required for the AWS ALB controller to pick up an Ingress at all), this breaks. | Simplified to `{{- if .Values.ingress.ingressClassName }}` — this cluster has no old-Kubernetes-version case to fall back for, so the version check the helper existed for was never needed here. |
+| `m8flow-backend` | Default `ingress.path: "/api"` with `pathType: ImplementationSpecific` produces a literal ALB rule path pattern with no implicit wildcard (unlike `pathType: Prefix`, which AWS's ALB controller does auto-wildcard). The rule matched only the exact path `/api`, so every real API call fell through to the next rule and got served whatever chart shares the ALB's catch-all `/*` rule instead — no error, no 404, just the wrong response. | Changed default to `path: "/api/*"`. |
 
 ---
 
