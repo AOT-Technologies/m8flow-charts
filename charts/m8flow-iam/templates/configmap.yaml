@@ -25,3 +25,6 @@ data:
   # Logging
   KC_LOG_LEVEL: {{ default "INFO" .Values.logLevel | quote }}
 
+  KEYCLOAK_REALM: {{ .Values.keycloakRealm | quote }}
+  REDIS_HOST: {{ .Values.redis.host | quote }}
+

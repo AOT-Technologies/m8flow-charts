@@ -16,7 +16,7 @@ spec:
   {{- end }}
   revisionHistoryLimit: {{ .Values.revisionHistoryLimitCount }}
   podManagementPolicy: {{ .Values.podManagementPolicy }}
-  serviceName: {{- include "common.names.fullname" . }}
+  serviceName: {{ include "common.names.fullname" . }}
   updateStrategy: {{- include "common.tplvalues.render" (dict "value" .Values.updateStrategy "context" .) | nindent 4 }}
   {{- if .Values.minReadySeconds }}
   minReadySeconds: {{ .Values.minReadySeconds }}
@@ -24,8 +24,8 @@ spec:
   {{- $podLabels := include "common.tplvalues.merge" (dict "values" (list .Values.podLabels .Values.commonLabels) "context" .) }}
   selector:
     matchLabels: {{- include "common.labels.matchLabels" (dict "customLabels" $podLabels "context" .) | nindent 6 }}
-      app.kubernetes.io/component: keycloak
-      app.kubernetes.io/part-of: keycloak
+      app.kubernetes.io/component: m8flow-iam
+      app.kubernetes.io/part-of: m8flow
   template:
     metadata:
       annotations:

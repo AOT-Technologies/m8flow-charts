@@ -112,8 +112,11 @@ auth:
   adminPassword: ""
 
 ## @param proxyHeaders Set Keycloak proxy headers
+## Required - Keycloak rejects an empty value outright ("Expected values
+## are: forwarded, xforwarded"). xforwarded matches the AWS ALB / typical
+## ingress-controller convention (X-Forwarded-* headers).
 ##
-proxyHeaders: ""
+proxyHeaders: "xforwarded"
 ## @param hostnameStrict Disables dynamically resolving the hostname from request headers (ignored if ingress.enabled is false).
 ## Should always be set to true in production, unless your reverse proxy overwrites the Host header.
 ## If enabled, the ingress.hostname option needs to be specified.
@@ -151,8 +154,14 @@ initdbScriptsConfigMap: ""
 ##
 command: []
 ## @param args Override default container args (useful when using custom images)
+## Required: the custom m8flow-keycloak image's entrypoint script forwards
+## its own "$@" straight to `kc.sh "$@"` - with no args at all (this chart's
+## previous default), kc.sh just prints usage and never actually starts the
+## server, and the container hangs "Running" but never becomes usable.
 ##
-args: []
+args:
+  - start
+  - --import-realm
 ## @param extraEnvVars Extra environment variables to be set on Keycloak container
 ## Example:
 ## extraEnvVars:
@@ -192,7 +201,12 @@ podSecurityContext:
   fsGroupChangePolicy: Always
   sysctls: []
   supplementalGroups: []
-  fsGroup: 1001
+  # The custom m8flow-keycloak image's own user is uid 1000 ("keycloak"),
+  # not Bitnami's usual 1001 - confirmed by inspecting the image directly.
+  # Files it ships (e.g. /opt/keycloak/data/import/) are owned by that uid,
+  # so a mismatched fsGroup/runAsUser here causes permission-denied errors
+  # the entrypoint script logs as non-fatal but that still break realm import.
+  fsGroup: 1000
 ## Keycloak containers' Security Context
 ## ref: https://kubernetes.io/docs/tasks/configure-pod-container/security-context/#set-the-security-context-for-a-container
 ## @param containerSecurityContext.enabled Enabled containers' Security Context
@@ -209,11 +223,17 @@ podSecurityContext:
 containerSecurityContext:
   enabled: true
   seLinuxOptions: {}
-  runAsUser: 1001
-  runAsGroup: 1001
+  runAsUser: 1000
+  runAsGroup: 1000
   runAsNonRoot: true
   privileged: false
-  readOnlyRootFilesystem: true
+  # The custom m8flow-keycloak image is built on the standard upstream
+  # Keycloak image (/opt/keycloak), not Bitnami's (/opt/bitnami/keycloak) -
+  # the readOnlyRootFilesystem + prepareWriteDirs init-container dance this
+  # chart copied from Bitnami's own Keycloak chart targets paths that don't
+  # exist in this image (confirmed by inspecting the image directly), so it
+  # would do nothing useful. Simpler to just allow a writable root fs here.
+  readOnlyRootFilesystem: false
   allowPrivilegeEscalation: false
   capabilities:
     drop: ["ALL"]
@@ -386,9 +406,13 @@ service:
     enabled: true
   ## @param service.ports.http Keycloak service HTTP port
   ## @param service.ports.https Keycloak service HTTPS port
+  ## Deliberately 6842, not 8080 (the container's actual listening port,
+  ## still used as targetPort below) - every other chart in this repo
+  ## already references http://m8flow-iam:6842/ as Keycloak's address
+  ## (matching the historical docker-compose port convention).
   ##
   ports:
-    http: 8080
+    http: 6842
   ## Node ports to expose
   ## @param service.nodePorts.http Node port for HTTP
   ## @param service.nodePorts.https Node port for HTTPS
@@ -667,8 +691,13 @@ defaultInitContainers:
   ##
   prepareWriteDirs:
     ## @param defaultInitContainers.prepareWriteDirs.enabled Enable init container that copies writable directories to an empty dir
+    ## Disabled: this chart's template calls a "keycloak.defaultInitContainers.prepareWriteDirs"
+    ## helper that was never defined (a leftover reference to Bitnami's own Keycloak chart,
+    ## which this one was originally copied from) and its emptyDir mounts target
+    ## /opt/bitnami/keycloak/* paths that don't exist in this custom image anyway
+    ## (see readOnlyRootFilesystem note above).
     ##
-    enabled: true
+    enabled: false
     ## Configure "prepare-write-dirs" init-container Security Context
     ## ref: https://kubernetes.io/docs/tasks/configure-pod-container/security-context/#set-the-security-context-for-a-container
     ## @param defaultInitContainers.prepareWriteDirs.containerSecurityContext.enabled Enabled "prepare-write-dirs" init-containers' Security Context
@@ -743,12 +772,25 @@ defaultInitContainers:
 externalDatabase:
   host: ""
   port: 5432
-  user: bn_keycloak
+  # "bn_keycloak" (Bitnami's usual convention) doesn't exist on this repo's
+  # RDS instance - only a "postgres" master user was ever created (see
+  # m8flow-deployment's RDS setup), same user backend/nats-consumer use for
+  # their own database. Override this if you actually provision a dedicated
+  # Keycloak DB role.
+  user: postgres
   database: m8flow_keycloak
   schema: public
   password: ""
   existingSecret: ""
   existingSecretUserKey: ""
   existingSecretPasswordKey: ""
+
+keycloakRealm: "m8flow"
+
+redis:
+  host: ""
+
+minio:
+  endpoint: "http://m8flow-minio:9000"
   annotations: {}
   extraParams: ""
