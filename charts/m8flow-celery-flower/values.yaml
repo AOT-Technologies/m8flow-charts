@@ -537,8 +537,8 @@ swUpgradeDb: "false"
 bpmnSpecAbsoluteDir: "/app/process_models"
 
 m8flowIam:
-  url: "http://keycloak:8080"
-  hostname: "keycloak"
+  url: "http://m8flow-iam:6842/"
+  hostname: "http://m8flow-iam:6842/"
   adminPassword: ""
 
 celery:
@@ -552,10 +552,10 @@ celery:
     urlPrefix: "/flower"
 
 redis:
-  host: "redis"
+  host: "m8flow-redis"
 
 minio:
-  endpoint: "http://minio:9000"
+  endpoint: "http://m8flow-minio:9000"
 
 spiffworkflowBackendAuthConfigs:
   zero:
