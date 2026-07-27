@@ -46,18 +46,27 @@ pass (2026-07-27) — see §6 and §7 for exactly which.
 | Storage class that does NOT work | `gp2` — exists as a StorageClass object but has no EBS CSI driver behind it; any PVC using it hangs `Pending` forever. See §8. |
 | Docker org | `docker.io/m8flow/*` — public, 7 repos: `m8flow-backend`, `m8flow-frontend`, `m8flow-keycloak` *(not `keycloak`!)*, `m8flow-connector-proxy`, `mcp-server`, `common`, `m8flow-python-base` |
 
-As of 2026-07-27 (third pass, same day): **every component is deployed and
-healthy, and login through the real domain (`https://demo.m8flow.ai/`) works
-end to end** — `m8flow-backend`, `m8flow-connector-proxy`,
-`m8flow-celery-worker`, `m8flow-celery-flower`, `m8flow-frontend`,
-`m8flow-iam` (Keycloak), `m8flow-minio`, `m8flow-nats-consumer`,
-`m8flow-notification-worker`, and `m8flow-mcp-server-service`. Frontend,
-backend, and Keycloak all share one real, provisioned AWS ALB
-(`k8s-m8flowdemo-...`) with working path-based routing (`/api/*` →
-backend, `/realms/*` + `/admin/*` + `/resources/*` + `/robots.txt` →
-Keycloak, `/*` → frontend), verified with actual browser traffic — not
-just in-cluster Service calls. `m8flow-qa-jira-mcp` has no image or source
-yet; nothing to deploy.
+As of 2026-07-27 (fourth pass, same day): **every component with a chart is
+deployed and healthy** (13 releases — every chart in this repo except
+`m8flow-postgresql`, deliberately unused, see §1), **and login through the
+real domain (`https://demo.m8flow.ai/`) works end to end** —
+`m8flow-redis`, `m8flow-minio`, `m8flow-nats`, `m8flow-nats-ui`,
+`m8flow-connector-proxy`, `m8flow-backend`, `m8flow-celery-worker`,
+`m8flow-celery-flower`, `m8flow-frontend`, `m8flow-iam` (Keycloak),
+`m8flow-nats-consumer`, `m8flow-notification-worker`, and
+`m8flow-mcp-server-service`. Frontend, backend, and Keycloak all share one
+real, provisioned AWS ALB (`k8s-m8flowdemo-...`) with working path-based
+routing (`/api/*` → backend, `/realms/*` + `/admin/*` + `/resources/*` +
+`/robots.txt` → Keycloak, `/*` → frontend), verified with actual browser
+traffic — not just in-cluster Service calls. `jira-mcp` and `n8n` have no
+chart, image, or source anywhere in any of this project's three repos —
+nothing to deploy against; not a gap in this repo.
+
+Secrets (§4) also got a durable home this pass — AWS Secrets Manager,
+managed as a Terraform-owned container in `m8flow-deployment`, populated
+from the already-live values (no rotation). This was previously the single
+biggest operational risk called out in this doc; see §4 for the current
+state and §13 for the updated risk assessment.
 
 This pass fixed a genuine, 4-bug chain that broke the OAuth login flow
 end to end (`SecurityException: Disallowed protocol` → 502 → an ALB
@@ -125,17 +134,67 @@ exact same library version).
 
 ---
 
-## 4. Secrets — what exists, where it lives today, and what's missing
+## 4. Secrets — durable home, and how to fetch them
 
-**This is the single biggest gap for you to close as maintainer.** During
-this first deployment pass, secrets were generated ad hoc and are **not**
-stored anywhere durable yet — they only exist in this session's scratchpad
-and in the live Kubernetes Secrets themselves. Before this environment is
-anything more than a one-off demo, put these somewhere real (AWS Secrets
-Manager, following the same pattern `m8flow-deployment` already uses for the
-RDS password, is the natural choice).
+**As of 2026-07-27, this is done.** Every app-level secret that previously
+only existed in local scratchpad files and live Kubernetes Secrets now also
+lives in AWS Secrets Manager, in `m8flow-deployment` (Terraform), following
+the exact same split already used for the RDS master password
+(`module.rds`, `manage_master_user_password = true`): **Terraform owns the
+container, not the value.** The secret's actual content was set via
+`aws secretsmanager put-secret-value` from the already-live, already-working
+values — nothing was rotated, nothing was redeployed. See
+`m8flow-deployment/envs/shared/app-secrets.tf`.
 
-### `backend.encryptionKey` — the format that actually works
+One consolidated JSON secret, not one-per-value (cheaper, one fetch instead
+of many):
+
+```bash
+SECRET_ARN=$(cd ../m8flow-deployment/envs/shared && terraform output -raw app_secrets_arn)
+aws secretsmanager get-secret-value --secret-id "$SECRET_ARN" --region ca-central-1 \
+  --query SecretString --output text > /tmp/m8flow-app-secrets.json
+# then, per value:
+ENCRYPTION_KEY=$(python3 -c "import json; print(json.load(open('/tmp/m8flow-app-secrets.json'))['backend_encryption_key'])")
+SESSION_KEY=$(python3 -c "import json; print(json.load(open('/tmp/m8flow-app-secrets.json'))['flask_session_secret_key'])")
+OIDC_CLIENT_SECRET=$(python3 -c "import json; print(json.load(open('/tmp/m8flow-app-secrets.json'))['backend_openid_client_secret'])")
+MINIO_ADMIN_USER=$(python3 -c "import json; print(json.load(open('/tmp/m8flow-app-secrets.json'))['minio_admin_username'])")
+MINIO_ADMIN_PASSWORD=$(python3 -c "import json; print(json.load(open('/tmp/m8flow-app-secrets.json'))['minio_admin_password'])")
+rm -f /tmp/m8flow-app-secrets.json   # don't leave plaintext secrets sitting on disk longer than needed
+```
+
+**Never `echo`/`cat`/print any of these values directly to your terminal**
+— write straight to a variable or a short-lived file instead. Every install
+command in §5 that used to say `ENCRYPTION_KEY=$(openssl rand -hex 16)` (a
+fresh, ungoverned value) now instead fetches from this secret — same
+variable names, so the rest of each command is unchanged.
+
+Full key list inside the JSON blob: `backend_encryption_key`,
+`flask_session_secret_key`, `backend_openid_client_secret`,
+`minio_admin_username`, `minio_admin_password`, `nats_admin_username`,
+`nats_admin_password`, `keycloak_bootstrap_admin_username`,
+`keycloak_bootstrap_admin_password`, `keycloak_super_admin_username`,
+`keycloak_super_admin_password`. The last six (NATS, Keycloak) are also
+still auto-generated and self-persisting *within* the cluster (§4a/§6 —
+`lookup`-based, survives `helm upgrade`) — the Secrets Manager copy exists
+purely as an off-cluster backup for disaster recovery (namespace/cluster
+deleted and recreated), not as this repo's day-to-day source for those six;
+day-to-day, keep reading them live off `m8flow-nats`/`m8flow-iam`'s own
+Secrets as §4a already describes. The first five (encryption key, session
+key, OIDC client secret, MinIO creds) **are** the day-to-day source now —
+fetch them from Secrets Manager, don't regenerate.
+
+**If you ever need to rotate one of these deliberately**: update the value
+in Secrets Manager first (`aws secretsmanager put-secret-value`), then
+`helm upgrade` every chart that consumes it with the new value, in the same
+pass — a partial rotation (some charts updated, some not) reproduces
+exactly the "independently-generated keys silently produce undecryptable
+data" failure mode described below, just via a different route.
+
+### `backend.encryptionKey` — the format, if you ever need to rotate it
+
+You shouldn't need to generate a new one for normal operation — fetch the
+existing value from Secrets Manager (above). This section is reference for
+the one time you deliberately rotate it.
 
 **Do not generate this with `Fernet.generate_key()` or any other pre-encoded
 Fernet key.** That was tried on 2026-07-27 and produced a key that passes no
@@ -156,7 +215,7 @@ fernet_cipher = Fernet(base64_key)
 It takes a **raw string** and base64-encodes it *itself* before handing it to
 `Fernet()`. `Fernet()` requires the decoded result to be exactly 32 bytes —
 so the raw string you provide must itself be exactly 32 bytes when UTF-8
-encoded. Generate it like this instead:
+encoded. Generate a new one like this if you're deliberately rotating:
 
 ```bash
 openssl rand -hex 16   # 32 hex characters = exactly 32 ASCII bytes
@@ -169,6 +228,10 @@ $bytes = New-Object byte[] 16
 [System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
 $key = ($bytes | ForEach-Object { $_.ToString("x2") }) -join ''
 ```
+
+Immediately after generating a new one, `aws secretsmanager put-secret-value`
+it into the Secrets Manager blob (§4) before rolling it out — don't let the
+durable copy and the live value drift apart.
 
 **This same value must be identical across `m8flow-backend`,
 `m8flow-nats-consumer`, `m8flow-celery-worker`, and `m8flow-celery-flower`.**
@@ -184,12 +247,13 @@ What's needed per component:
 
 | Secret | Used by | Currently |
 |---|---|---|
-| RDS master password | backend DB URI, Keycloak `externalDatabase.password` | AWS Secrets Manager (durable — this one's fine) |
-| `backend.encryptionKey` | m8flow-backend, nats-consumer, celery-worker, celery-flower (must be the **same value** across all four — see above) | generated fresh this session (`openssl rand -hex 16`), **not persisted anywhere durable** |
-| `flask.sessionSecretKey` | m8flow-backend, nats-consumer, celery-worker, celery-flower (same value across all four) | generated fresh this session, **not persisted** |
-| `backend.openIdClientSecretKey` | m8flow-backend, must match Keycloak's `m8flow-backend` client | used the **hardcoded fallback** baked into the custom Keycloak image's entrypoint script (`JXeQExm0JhQPLumgHtIIqf52bDalHz0q`, from `m8flow/docker/keycloak-entrypoint.sh`) — fine for now since nothing overrode it, but fragile: if anyone ever sets `M8FLOW_KEYCLOAK_SPOKE_CLIENT_SECRET` on the Keycloak deployment, backend and Keycloak will silently disagree |
-| MinIO admin credentials | `m8flow-minio` | generated fresh, saved only to local scratchpad |
-| `m8flow-nats` `auth.username`/`auth.password` | NATS server + every client via `M8FLOW_NATS_URL` | **Auto-generated by the chart as of 2026-07-27** (`templates/secrets.yaml`, `randAlphaNum 32`, preserved across upgrades via `lookup`) — no manual step needed for the server side. But every *client* chart's `nats.url` must be built as `nats://<user>:<password>@m8flow-nats:4222` (credentials embedded in the URL — `consumer.py`/`publisher.py` call `nats.connect(NATS_URL)` with no separate user/pass args) and kept in sync if the NATS password ever rotates. |
+| RDS master password | backend DB URI, Keycloak `externalDatabase.password` | AWS Secrets Manager, `rds!db-...` (module.rds output `rds_master_user_secret_arn`) |
+| `backend.encryptionKey` | m8flow-backend, nats-consumer, celery-worker, celery-flower (must be the **same value** across all four — see above) | AWS Secrets Manager, `m8flow-shared-app-secrets` → `backend_encryption_key` |
+| `flask.sessionSecretKey` | m8flow-backend, nats-consumer, celery-worker, celery-flower (same value across all four) | AWS Secrets Manager, same blob → `flask_session_secret_key` |
+| `backend.openIdClientSecretKey` | m8flow-backend, must match Keycloak's `m8flow-backend` client | AWS Secrets Manager, same blob → `backend_openid_client_secret`. Currently the same value as the hardcoded fallback baked into the custom Keycloak image's entrypoint script (`JXeQExm0JhQPLumgHtIIqf52bDalHz0q`, from `m8flow/docker/keycloak-entrypoint.sh`) — fragile if anyone ever sets `M8FLOW_KEYCLOAK_SPOKE_CLIENT_SECRET` on the Keycloak deployment (backend and Keycloak would silently disagree), but at least now durable and fetchable rather than only living in a hardcoded fallback. |
+| MinIO admin credentials | `m8flow-minio` | AWS Secrets Manager, same blob → `minio_admin_username`/`minio_admin_password` |
+| `m8flow-nats` `auth.username`/`auth.password` | NATS server + every client via `M8FLOW_NATS_URL` | **Auto-generated by the chart** (`templates/secrets.yaml`, `randAlphaNum 32`, preserved across upgrades via `lookup`) — day-to-day, read live from `m8flow-nats`'s own Secret, not Secrets Manager (§4a already shows the `kubectl get secret m8flow-nats ...` pattern). Also backed up into the same Secrets Manager blob (`nats_admin_username`/`nats_admin_password`) purely for disaster recovery. Every *client* chart's `nats.url` must be built as `nats://<user>:<password>@m8flow-nats:4222` (credentials embedded in the URL — `consumer.py`/`publisher.py` call `nats.connect(NATS_URL)` with no separate user/pass args) and kept in sync if the NATS password ever rotates. |
+| Keycloak bootstrap admin (`KEYCLOAK_ADMIN`/`_PASSWORD`) and super-admin (`KEYCLOAK_SUPER_ADMIN_USER`/`_PASSWORD`) | `m8flow-iam`, auto-detected by the five backend-family charts (§4a) | Same pattern as NATS above — day-to-day source is `m8flow-iam`'s own live Secret (auto-generated, `lookup`-preserved); also backed up into the Secrets Manager blob (`keycloak_bootstrap_admin_*`, `keycloak_super_admin_*`) for disaster recovery. |
 
 The old ECS deployment (this app's previous home, before this repo existed)
 stored equivalent secrets in **SSM Parameter Store, region `us-east-2`**
@@ -385,9 +449,11 @@ can point them at the exact same secret values. Frontend needs backend and
 iam's ingress rules to exist first for correct ALB rule priority (`§5`'s
 frontend section explains why).
 
-Recommended order: **redis → minio → nats → connector-proxy → iam →
-backend → (nats-consumer, celery-worker, celery-flower, notification-worker,
-mcp-server-service, in any order) → frontend**.
+Recommended order: **redis → minio → nats → nats-ui → connector-proxy →
+iam → backend → (nats-consumer, celery-worker, celery-flower,
+notification-worker, mcp-server-service, in any order) → frontend**.
+`nats-ui` has no dependencies (like redis/minio/nats) — its position in
+this order is arbitrary, listed near nats only for readability.
 
 The commands below assume a real domain and ACM cert already exist (§12
 covers setting that up once, via Terraform/ACM/Route53 — it's a
@@ -414,14 +480,19 @@ helm install m8flow-redis charts/m8flow-redis -n demo \
 helm dependency build charts/m8flow-minio
 helm install m8flow-minio charts/m8flow-minio -n demo \
   --set persistence.storageClass=efs-demo \
-  --set auth.AdminUsername=<pick one> \
-  --set auth.AdminPassword=<pick one> \
+  --set auth.AdminUsername="$MINIO_ADMIN_USER" \
+  --set auth.AdminPassword="$MINIO_ADMIN_PASSWORD" \
   --set fetchUpstream.enabled=false \
   --set processModelsSync.enabled=false \
   --set templateSync.enabled=false \
   --set smtpAttachments.enabled=false \
   --set slackAttachments.enabled=false
 ```
+
+`$MINIO_ADMIN_USER`/`$MINIO_ADMIN_PASSWORD` — fetch from Secrets Manager per
+§4, don't invent new ones (this environment's MinIO is already initialized
+with the values already in that secret; a fresh pair here would just lock
+you out of buckets/data the existing admin account already owns).
 
 The five `.enabled=false` flags are load-bearing, not optional cleanup — see
 §6, they fail on every fresh install as shipped. `mcInitJob` (bucket
@@ -519,9 +590,10 @@ RDS_PW_ENC=$(python3 -c "import urllib.parse; print(urllib.parse.quote('''$RDS_P
 
 NATS_USER=$(kubectl get secret m8flow-nats -n demo -o jsonpath='{.data.M8FLOW_NATS_USER}' | base64 -d)
 NATS_PASS=$(kubectl get secret m8flow-nats -n demo -o jsonpath='{.data.M8FLOW_NATS_PASSWORD}' | base64 -d)
-ENCRYPTION_KEY=$(openssl rand -hex 16)   # see §4 — must NOT be a pre-encoded Fernet key
-SESSION_KEY=$(openssl rand -hex 32)
-OIDC_CLIENT_SECRET="<the m8flow-backend Keycloak client's secret>"   # see §12/§5 mcp-server-service for how to retrieve/verify this
+
+# ENCRYPTION_KEY, SESSION_KEY, OIDC_CLIENT_SECRET, MINIO_ADMIN_USER, MINIO_ADMIN_PASSWORD:
+# fetch from Secrets Manager per §4 — do not regenerate these, they must match
+# what's already live everywhere else that consumes them.
 
 helm install m8flow-backend charts/m8flow-backend -n demo \
   --set backend.databaseUri="postgresql://postgres:${RDS_PW_ENC}@m8flow-postgres.ccizdidwz3tj.ca-central-1.rds.amazonaws.com:5432/m8flow" \
@@ -789,6 +861,44 @@ up (both fixed, kept for context):
   check on startup. Alembic migrations are version-tracked in the database
   itself, so having more than one component attempt them is safe — each
   one just sees "nothing new to apply" once the first one succeeds.
+
+### nats-ui
+
+Confirmed healthy — serves its UI on port 31311, no crash, no restarts.
+This is `nats-nui/nui`, a generic open-source NATS monitoring tool — unlike
+every other chart in this repo, it takes **no NATS connection config at
+deploy time at all**; you add a server connection through its own web UI
+after logging in, and it persists that in its own local (BadgerDB) storage,
+not a Kubernetes Secret this repo manages.
+
+```bash
+helm dependency build charts/m8flow-nats-ui
+helm install m8flow-nats-ui charts/m8flow-nats-ui -n demo \
+  --set persistence.enabled=false
+```
+
+`persistence.enabled=false` works around the same `volumeClaimTemplates`-
+on-a-Deployment bug as `m8flow-nats`/`m8flow-connector-proxy`/etc (§6) —
+never hit before because this chart was never installed until now. Means
+any connections you add through the UI don't survive a pod restart; if
+that becomes annoying, switch to `efs-demo` and accept the tradeoff
+documented for `m8flow-nats` above (this tool holds no data anyone else
+depends on, so `emptyDir` is a reasonable default here specifically).
+
+Not exposed externally (no ingress wired, matching MinIO console/Keycloak
+admin console's pattern) — reach it with:
+
+```bash
+kubectl port-forward -n demo svc/m8flow-nats-ui 31311:31311
+# then browse http://localhost:31311/
+```
+
+To actually see anything useful, add a connection in its UI pointing at
+`nats://m8flow-nats:4222` (in-cluster DNS — this only works from inside a
+`port-forward` tunnel to a pod that can resolve cluster DNS, which
+`kubectl port-forward` provides) using the `nats_admin_username`/
+`nats_admin_password` credentials from either `m8flow-nats`'s own Secret or
+the Secrets Manager backup (§4).
 
 ---
 
@@ -1150,15 +1260,11 @@ before your next install/upgrade.
 successfully end to end through the real domain.** See §2 and §13 for
 current state and honest gaps. What's left, roughly in priority order:
 
-1. **Give secrets (§4) a durable home** (AWS Secrets Manager, same pattern
-   already used for the RDS password) instead of ad hoc generation held
-   only in local scratchpads and live K8s Secrets. See §13 — this is the
-   single biggest risk in the current setup. Note this is now *less*
-   urgent than it was: the two credentials that used to require manual
-   copy-pasting between charts (Keycloak's bootstrap admin, and the
-   seeded-tenant sync) are both auto-resolved/auto-run now (§4a/§4b) — this
-   item is about durable *storage* of secrets, not eliminating manual
-   *propagation* of them, which is now handled in code.
+1. ~~Give secrets (§4) a durable home~~ — **done**. AWS Secrets Manager,
+   Terraform-managed container in `m8flow-deployment`
+   (`envs/shared/app-secrets.tf`), populated from the already-live values —
+   no rotation, no redeployment. Was the single biggest operational risk in
+   this doc; see §13 for the updated assessment.
 2. ~~Add TLS to the ALB~~ / ~~decide on a real domain + Route53 record~~ —
    **done**. `demo.m8flow.ai` is live, ACM-issued cert, HTTP redirects to
    HTTPS, Keycloak's OAuth redirect URIs updated to match. `qa.m8flow.ai`
@@ -1171,9 +1277,13 @@ current state and honest gaps. What's left, roughly in priority order:
    `m8flow-backend` image, not a separate service.
 5. ~~Author a Helm chart for `mcp-server-service`~~ — done, confirmed
    healthy (§5/§6), `GET /health` returns 200. Not exposed externally yet
-   (no ingress wired) — see §5 for what that needs. `jira-mcp` has **no
-   image or source at all** yet — nothing to deploy, revisit once it
-   exists.
+   (no ingress wired) — see §5 for what that needs. `jira-mcp` and `n8n`
+   have **no image or source at all** yet, in any of this project's three
+   repos — nothing to deploy, revisit once either exists.
+5a. ~~Install `m8flow-nats-ui`~~ — done, confirmed healthy (§5). The chart
+   already existed in this repo, just had never been installed — hit and
+   fixed the same `volumeClaimTemplates`-on-Deployment bug every other
+   chart with persistence needed worked around.
 6. ~~Codify every manual `helm`/`kubectl`/`aws` fix into chart code~~ —
    done, this pass. Every chart-default bug found across two passes is now
    the actual default (§6); every genuinely-required secret/URL fails
@@ -1365,13 +1475,19 @@ users yet.** Specifics, so you can prioritize:
   instance class before any real usage.
 - **Redis and MinIO are also single, in-cluster, non-replicated instances**
   with no backup/snapshot strategy currently in place.
-- **Secrets have no durable home** (§4, §11 #1) — if this namespace or
-  cluster were ever deleted and recreated, every credential currently in
-  play (encryption key, session key, DB passwords used for Keycloak/NATS,
-  MinIO admin creds) would need to be regenerated from scratch, and
-  anything encrypted with the old `backend.encryptionKey` would become
-  permanently undecryptable. This is the single biggest operational risk
-  right now, independent of security concerns.
+- ~~Secrets have no durable home~~ — **fixed** (§4, §11 #1). AWS Secrets
+  Manager now holds the encryption key, session key, OIDC client secret,
+  and MinIO admin credentials (Terraform-managed container in
+  `m8flow-deployment`); NATS and Keycloak admin credentials are backed up
+  there too, on top of their existing chart-internal `lookup`-based
+  durability. If this namespace/cluster were deleted and recreated today,
+  the one genuinely catastrophic loss scenario (an unrecoverable
+  `backend.encryptionKey`, permanently orphaning encrypted data) no longer
+  applies — the value survives independently of the cluster's lifecycle.
+  Restoring from a full namespace loss would still need someone to
+  re-`helm install` everything pointing at the Secrets Manager values (not
+  yet automated/scripted as a single "restore" command) — that's real
+  remaining work, just no longer *data-loss* risk.
 - **No monitoring or alerting** (`m8flow-deployment`'s known gap, still
   open) — nothing pages anyone if a pod starts crash-looping at 2am. You'd
   find out from a user complaint, not from an alert.

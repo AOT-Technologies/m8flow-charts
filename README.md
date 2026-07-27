@@ -16,19 +16,31 @@ just quick-start + orientation.
 
 ```
 charts/
-├── common/                 # Library chart (Bitnami-style helpers) — not deployable itself
-├── m8flow-redis/           # In-cluster cache/broker — no external deps
-├── m8flow-minio/           # In-cluster S3-compatible object storage
-├── m8flow-nats/            # In-cluster message broker
-├── m8flow-nats-consumer/   # Consumes NATS events — imports the FULL backend app internally
-├── m8flow-connector-proxy/ # SMTP/Slack attachment proxy
-├── m8flow-backend/         # Main API (SpiffWorkflow/Flask)
-├── m8flow-frontend/        # React UI
-├── m8flow-iam/             # Keycloak (custom m8flow image, realm auto-imported)
-├── m8flow-celery-worker/   # Async task worker (reuses the backend image)
-├── m8flow-celery-flower/   # Celery monitoring UI (reuses the backend image)
-└── m8flow-postgresql/      # NOT USED in this environment — see below
+├── common/                      # Library chart (Bitnami-style helpers) — not deployable itself, every other chart depends on it
+├── m8flow-redis/                # In-cluster cache/broker — no external deps
+├── m8flow-minio/                # In-cluster S3-compatible object storage
+├── m8flow-nats/                 # In-cluster message broker
+├── m8flow-nats-ui/               # NATS monitoring UI (nats-nui/nui) — optional, internal-only
+├── m8flow-connector-proxy/      # SMTP/Slack attachment proxy — standalone
+├── m8flow-iam/                   # Keycloak (custom m8flow image, realm auto-imported) — install before the backend-family charts
+├── m8flow-backend/               # Main API (SpiffWorkflow/Flask) — the "backend-family" charts below all import this app internally
+├── m8flow-nats-consumer/         # Consumes NATS events → imports the FULL backend app internally
+├── m8flow-celery-worker/         # Async task worker → reuses the backend image
+├── m8flow-celery-flower/         # Celery monitoring UI → reuses the backend image
+├── m8flow-notification-worker/   # Notification sweep/dispatch → reuses the backend image, cloned from nats-consumer's chart
+├── m8flow-mcp-server-service/    # MCP server for AI-agent access to the API — standalone, own image
+├── m8flow-frontend/               # React UI — install last, shares the ALB with backend/iam
+└── m8flow-postgresql/             # NOT USED in this environment — see below
 ```
+
+Five charts (`m8flow-backend`, `m8flow-nats-consumer`, `m8flow-celery-worker`,
+`m8flow-celery-flower`, `m8flow-notification-worker`) are referred to
+throughout the docs as the **"backend-family" charts** — they all boot the
+same Flask/SpiffWorkflow application internally (`from m8flow_backend.app
+import app`, not a lightweight client), so they share almost their entire
+config surface (database URI, encryption key, session key, NATS URL,
+Keycloak URLs) and must be kept in lockstep on `image.tag` (see operations
+guide §6's Alembic version-skew entry for what happens if they drift).
 
 `m8flow-postgresql` exists in this repo but **is not installed** here — this
 environment uses the RDS Postgres instance `m8flow-deployment` provisions
@@ -60,28 +72,32 @@ helm dependency update charts/<chart-name>
 
 ## Deployment order
 
-Dependencies matter here — install roughly in this order:
+Dependencies matter here — install in this order (full commands with every
+required value: `docs/operations-guide.md` §5):
 
-1. **`m8flow-redis`**, **`m8flow-minio`**, **`m8flow-nats`** — no dependencies on each other or anything else
+1. **`m8flow-redis`**, **`m8flow-minio`**, **`m8flow-nats`**, **`m8flow-nats-ui`** — no dependencies on each other or anything else
 2. **`m8flow-connector-proxy`** — standalone
-3. **`m8flow-backend`** — needs redis, minio, nats, and RDS all reachable
-4. **`m8flow-nats-consumer`**, **`m8flow-celery-worker`**, **`m8flow-celery-flower`** — all import the backend app internally, need the exact same config surface as `m8flow-backend`
-5. **`m8flow-iam`** (Keycloak) — needs RDS (`m8flow_keycloak` db); can technically go in parallel with step 3, but nothing else works end-to-end until it's up and its realm/client secrets match what `m8flow-backend` was given
-6. **`m8flow-frontend`** — needs `m8flow-backend` reachable
+3. **`m8flow-iam`** (Keycloak) — needs RDS (`m8flow_keycloak` db). **Install before the backend-family charts below** — they auto-detect Keycloak's bootstrap admin credentials from this release's own Secret, and need real Keycloak URLs pointing at a realm that already exists (see operations guide §4a)
+4. **`m8flow-backend`** — needs redis, minio, nats, RDS, and `m8flow-iam` all reachable
+5. **`m8flow-nats-consumer`**, **`m8flow-celery-worker`**, **`m8flow-celery-flower`**, **`m8flow-notification-worker`** — all import the backend app internally (the "backend-family" charts, see "Repo layout" above), need the exact same config surface as `m8flow-backend` — install backend first so you can point these at the identical secret values
+6. **`m8flow-mcp-server-service`** — standalone, needs the Keycloak client secret backend uses
+7. **`m8flow-frontend`** — install last; its ALB rule must sort after backend's and iam's more specific paths (operations guide §5's frontend section explains why)
 
-## Current status in `demo` (as of 2026-07-27, third pass)
+## Current status in `demo` (as of 2026-07-27)
 
-**Every component is deployed and healthy, and login through the real
-domain (`https://demo.m8flow.ai/`) works end to end.** This pass found and
-fixed a 4-bug chain that broke OAuth login end to end (Alembic migration
-version-skew across the backend-family charts, Keycloak advertising
-unreachable `:6842` URLs, an nginx sidecar clobbering the ALB's
-`X-Forwarded-Proto` header, and an ALB routing gap for Keycloak's paths
-caused by a `helm upgrade --reuse-values` gotcha) — full root-cause writeup
-in `docs/operations-guide.md` §6, and every fix is now a chart *default*,
-not a live-only `--set` override. See operations guide §4a for the
-complete "required install-time values, by chart" reference — everything a
-fresh install needs to reach this same working state.
+**Every chart in this repo is deployed and healthy (13 releases), login
+through the real domain (`https://demo.m8flow.ai/`) works end to end, and
+app secrets have a durable home outside the cluster.** Getting here found
+and fixed 25+ real bugs across every chart in this repo — full root-cause
+writeups in `docs/operations-guide.md` §6, every fix is now a chart
+*default*, not a live-only `--set` override, and §4a has the complete
+"required install-time values, by chart" reference — everything a fresh
+install needs to reach this same working state. The headline fix, a 4-bug
+chain that broke OAuth login end to end (Alembic migration version-skew
+across the backend-family charts, Keycloak advertising unreachable `:6842`
+URLs, an nginx sidecar clobbering the ALB's `X-Forwarded-Proto` header, and
+an ALB routing gap caused by a `helm upgrade --reuse-values` gotcha) — is
+also in §6, with the troubleshooting symptoms it produces in §9.
 
 | Release | Status | Notes |
 |---|---|---|
@@ -97,11 +113,20 @@ fresh install needs to reach this same working state.
 | `m8flow-celery-flower` | ✅ healthy | Connected to `redis://m8flow-redis:6379/0`, sees all registered celery tasks. Had the same class of wrong-hostname bug as celery-worker (`keycloak:8080`, `redis`, `minio:9000` instead of the real `m8flow-*` service names) |
 | `m8flow-notification-worker` | ✅ healthy | Not a separate service — reuses the `m8flow-backend` image, just runs `notification_worker.py` instead of `consumer.py`. New chart, cloned from `m8flow-nats-consumer`'s. Needed a newer image tag (`1.0.6-rc` — the file doesn't exist in any older tag) and its own DB migration pass (a table its code needs didn't exist yet) — see operations guide §5/§7 |
 | `m8flow-mcp-server-service` | ✅ healthy | `GET /health` → 200 on first try. Genuinely new standalone chart (own app, own Dockerfile, own image — `docker.io/m8flow/mcp-server`, not `m8flow/m8flow-mcp` as the app repo's local dev docker-compose might suggest), built from `m8flow-connector-proxy`'s shape. Not exposed externally yet |
+| `m8flow-nats-ui` | ✅ healthy | NATS monitoring UI (`nats-nui/nui`). No deploy-time NATS config needed — connections are added through its own web UI, stored in its own local database. Same `volumeClaimTemplates`-on-Deployment bug as the other charts (never hit before since this one was never installed); worked around the same way, `persistence.enabled=false`. Not exposed externally — `kubectl port-forward` for now, same as MinIO console/Keycloak admin console. |
 
-**All 7 "required" components plus `celery-flower`, `notification-worker`, and `mcp-server-service` from the optional list are deployed and healthy.**
+**Every chart in this repo is now deployed and healthy** — 13 releases (every
+chart except `m8flow-postgresql`, deliberately unused, see "Repo layout"
+above).
 
-`m8flow-qa-jira-mcp` has no image or source at all yet — nothing to
-deploy, revisit once it exists.
+`jira-mcp` and `n8n` have no Helm chart, image, or source anywhere in any
+of this project's three repos (`m8flow-charts`, `m8flow-deployment`,
+`m8flow`) — nothing to deploy against, not a gap in this repo specifically.
+
+**Secrets now have a durable home** (AWS Secrets Manager, Terraform-managed
+container in `m8flow-deployment`, populated from already-live values — no
+rotation). See `docs/operations-guide.md` §4 for the fetch pattern; this
+was previously the single biggest operational risk this doc called out.
 
 ## Quick reference: known chart bugs already fixed here
 
