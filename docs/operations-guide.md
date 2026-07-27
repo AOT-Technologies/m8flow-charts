@@ -458,6 +458,63 @@ served `index.html` instead of a 404, which is what actually caught this
 (a JSON API returning an HTML page is a much louder signal than a normal
 error would have been).
 
+### mcp-server-service
+
+Confirmed healthy as of 2026-07-27 — `GET /health` returns 200 on first
+try, no restarts. A genuinely new, standalone chart (not an adaptation
+like notification-worker was) — this component has its own app, own
+Dockerfile, own image, and shares nothing with the backend-family charts
+beyond calling backend's own API and using the same Keycloak client.
+Built by cloning `charts/m8flow-connector-proxy` (closest existing shape:
+standalone, single container, no NATS/Celery/backend-import complexity)
+and replacing everything connector-proxy-specific.
+
+```bash
+helm dependency update charts/m8flow-mcp-server-service
+helm install m8flow-mcp-server-service charts/m8flow-mcp-server-service -n demo \
+  --set mcp.m8flowApiUrl="http://m8flow-backend:8000" \
+  --set-file mcp.keycloak.clientSecret=<path-to-file-with-same-secret-as-backend>
+```
+
+`mcp.keycloak.clientSecret` **must match Keycloak's actual configured
+secret for the `m8flow-backend` client** (this MCP server authenticates
+as that same OAuth client — there is no separate MCP client in the
+realm). Don't assume `backend.openIdClientSecretKey`'s value is
+automatically correct without checking — this repo already has one
+documented case (§12, Keycloak's redirect URIs) where an env-var value
+and Keycloak's actual live configuration silently drifted apart. Verify
+directly if in doubt:
+```bash
+kubectl exec -n demo m8flow-iam-0 -- /opt/keycloak/bin/kcadm.sh config credentials \
+  --server http://localhost:8080 --realm master --user super-admin --password <retrieved-per-§12>
+kubectl exec -n demo m8flow-iam-0 -- /opt/keycloak/bin/kcadm.sh get clients/<client-id>/client-secret -r m8flow
+```
+**Careful with that last command** — unlike every other credential
+retrieval in this guide, `kcadm.sh get .../client-secret` has no way to
+extract just the value field server-side; it prints the whole JSON
+response including the secret in plain text to your terminal. Confirmed
+in this session (2026-07-27) that this specific value happens to already
+be the same one written in plaintext elsewhere in this doc (§4's
+hardcoded OIDC fallback), so no new exposure resulted that time — but
+don't assume that'll always be true. Redirect to a file you control
+instead of letting it print to a shared terminal/log if there's any doubt.
+
+Two real gaps in this component, both cloning artifacts from
+connector-proxy, worth knowing about (not chart bugs to "fix" so much as
+choices to revisit if this ever needs to be more than internally
+reachable):
+- **Not exposed externally** (`ingress.enabled: false`, matching
+  connector-proxy's own default) — reachable only from inside the
+  cluster (`http://m8flow-mcp-server-service:8000`). Fine for now since
+  nothing external needs to reach it yet; add it to the shared ALB (or a
+  dedicated path/hostname) if a remote MCP client (Cursor, etc.) needs
+  external access.
+- **`MCP_OIDC_BASE_URL`/`MCP_OIDC_ISSUER_URL` are empty** — required only
+  for the browser-based OIDC login flow (one of three auth methods this
+  app supports; static bearer token and ROPC username/password are the
+  others, both left unconfigured too). Set these to a real public URL
+  once/if this component gets external ingress.
+
 ### celery-flower
 
 Confirmed healthy as of 2026-07-27 — connected to `redis://m8flow-redis:6379/0`,
@@ -804,10 +861,11 @@ left, roughly in priority order:
 4. ~~Author a chart for `notification-worker`~~ — done, confirmed healthy
    2026-07-27 (§5/§6/§7). Turned out to just be another entrypoint into
    the same `m8flow-backend` image, not a separate service.
-5. Author a Helm chart for `mcp-server-service` (image exists, own
-   Dockerfile — this one's a genuinely standalone new chart, not an
-   adaptation like notification-worker was). `jira-mcp` has **no image or
-   source at all** yet — nothing to deploy, revisit once it exists.
+5. ~~Author a Helm chart for `mcp-server-service`~~ — done, confirmed
+   healthy 2026-07-27 (§5/§6), `GET /health` returns 200. Not exposed
+   externally yet (no ingress wired) — see §5 for what that needs.
+   `jira-mcp` has **no image or source at all** yet — nothing to deploy,
+   revisit once it exists.
 6. Re-enable MinIO's disabled sync jobs (`fetchUpstream`,
    `processModelsSync`, `templateSync`, `smtpAttachments`,
    `slackAttachments`) once real source config (rclone remotes, etc.)
@@ -952,7 +1010,6 @@ region (`us-east-2` vs this cluster's `ca-central-1`). Zero overlap with
 
 ## 13. Production readiness — an honest assessment
 
-You asked directly: is this stable, secure, and scalable? Short answer:
 **stable enough to demo reliably, not secure or scalable enough for real
 users yet.** Specifics, so you can prioritize:
 

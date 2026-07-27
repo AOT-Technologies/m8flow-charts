@@ -84,14 +84,12 @@ Dependencies matter here — install roughly in this order:
 | `m8flow-frontend` | ✅ healthy | Deployed behind a shared ALB with backend (path-based: `/api` → backend, `/` → frontend) — verified with real HTTP traffic through the actual provisioned ALB, not just in-cluster Service calls. Found two real bugs doing this: every chart's `ingress.yaml` called an undefined `common` library helper (invisible until a real `ingressClassName` was set), and backend's default `ingress.path: "/api"` had no wildcard, so real API calls were silently served the frontend's `index.html` instead of routing correctly — see operations guide §6 |
 | `m8flow-celery-flower` | ✅ healthy | Connected to `redis://m8flow-redis:6379/0`, sees all registered celery tasks. Had the same class of wrong-hostname bug as celery-worker (`keycloak:8080`, `redis`, `minio:9000` instead of the real `m8flow-*` service names) |
 | `m8flow-notification-worker` | ✅ healthy | Not a separate service — reuses the `m8flow-backend` image, just runs `notification_worker.py` instead of `consumer.py`. New chart, cloned from `m8flow-nats-consumer`'s. Needed a newer image tag (`1.0.6-rc` — the file doesn't exist in any older tag) and its own DB migration pass (a table its code needs didn't exist yet) — see operations guide §5/§7 |
+| `m8flow-mcp-server-service` | ✅ healthy | `GET /health` → 200 on first try. Genuinely new standalone chart (own app, own Dockerfile, own image — `docker.io/m8flow/mcp-server`, not `m8flow/m8flow-mcp` as the app repo's local dev docker-compose might suggest), built from `m8flow-connector-proxy`'s shape. Not exposed externally yet |
 
-**All 7 components on the team's "required" tracking-sheet list are deployed and healthy, plus `celery-flower` and `notification-worker` from the optional list.**
+**All 7 "required" components plus `celery-flower`, `notification-worker`, and `mcp-server-service` from the optional list are deployed and healthy.**
 
 `m8flow-qa-jira-mcp` has no image or source at all yet — nothing to
-deploy. `m8flow-qa-mcp-server-service` has a real, standalone app source
-and Dockerfile (`m8flow-mcp` in the app repo,
-`docker.io/m8flow/m8flow-mcp`) but still needs a chart authored from
-scratch — next up.
+deploy, revisit once it exists.
 
 ## Quick reference: known chart bugs already fixed here
 

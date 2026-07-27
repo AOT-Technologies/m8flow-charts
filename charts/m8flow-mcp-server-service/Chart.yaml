@@ -1,0 +1,12 @@
+apiVersion: v2
+name: m8flow-mcp-server-service
+description: Model Context Protocol (MCP) server for m8flow workflow management - exposes m8flow's backend API as MCP tools over HTTP.
+version: v8.4.0
+type: application
+appVersion: "8.4.0"
+dependencies:
+- name: common
+  repository: oci://registry-1.docker.io/m8flow
+  tags:
+  - m8flow-common
+  version: 1.0.0
