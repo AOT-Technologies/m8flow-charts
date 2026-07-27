@@ -4,7 +4,9 @@ image:
   repository: m8flow/m8flow-backend
   pullPolicy: Always
   # Overrides the image tag whose default is the chart appVersion.
-  tag: "1.0.1-rc"
+  # MUST match m8flow-backend's tag — see the comment there. All
+  # m8flow-backend-image consumers share one DB/Alembic migration chain.
+  tag: "1.0.6-rc"
     ## Optionally specify an array of imagePullSecrets (secrets must be manually created in the namespace)
   ## ref: https://kubernetes.io/docs/tasks/configure-pod-container/pull-image-private-registry/
   ## Example:
@@ -656,22 +658,25 @@ openId:
 nats:
   enabled: "true"
   url: ""
-  subject: ""
+  # This deployment has exactly one events subject/stream - there's no
+  # reason for a fresh install to have to rediscover these exact strings.
+  subject: "m8flow.events.>"
   user: ""
   password: ""
-  streamName: ""
+  streamName: "m8flow-events"
   durableName: "m8flow-nats-consumer"
   fetchBatch: "10"
   fetchTimeout: "5"
   dedupBucket: "m8flow-dedup"
-  dedupTTL: ""
+  dedupTTL: "86400"
   tokenSalt: ""
 
 # ------------------------------------------------------------------------------
 # Redis
 # ------------------------------------------------------------------------------
 redis:
-  host: ""
+  # Default matches the m8flow-redis chart's own release/service name.
+  host: "m8flow-redis"
 
 # ------------------------------------------------------------------------------
 # SQLAlchemy
@@ -690,7 +695,8 @@ flask:
 # MinIO
 # ------------------------------------------------------------------------------
 minio:
-  endpoint: ""
+  # Default matches the m8flow-minio chart's own release/service name.
+  endpoint: "http://m8flow-minio:9000"
 
 # ------------------------------------------------------------------------------
 # m8flow

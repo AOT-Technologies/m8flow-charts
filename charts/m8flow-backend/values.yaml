@@ -1,10 +1,24 @@
 replicaCount: 1
+## @param tenantSync.enabled Run a post-install/post-upgrade Job that syncs the seeded
+## m8flow_tenant row's id to Keycloak's actual (randomly-generated) Organization id.
+## Without this, every fresh install hits "401 invalid_tenant" on first real
+## login - see docs/operations-guide.md §4b/§6/§7 for the full explanation.
+## Idempotent and safe to leave on for every upgrade: it's a no-op once synced.
+tenantSync:
+  enabled: true
 image:
   registry: docker.io
   repository: m8flow/m8flow-backend
   pullPolicy: Always
   # Overrides the image tag whose default is the chart appVersion.
-  tag: "1.0.3-rc"
+  # MUST match the tag used by every other m8flow-backend-image consumer
+  # (m8flow-nats-consumer, m8flow-celery-worker, m8flow-celery-flower,
+  # m8flow-notification-worker) — they all run Alembic migrations against
+  # the same database/migration chain, so a mismatched tag here means the
+  # newest one to run its migration step advances `alembic_version` past
+  # what an older tag's migration scripts recognize, and it crash-loops
+  # with "Can't locate revision identified by '<rev>'" on next restart.
+  tag: "1.0.6-rc"
     ## Optionally specify an array of imagePullSecrets (secrets must be manually created in the namespace)
   ## ref: https://kubernetes.io/docs/tasks/configure-pod-container/pull-image-private-registry/
   ## Example:
@@ -672,7 +686,10 @@ keycloak:
   adminPassword: ""
 
 redis:
-  host: ""
+  # Default matches the m8flow-redis chart's own release/service name in
+  # this repo's standard deployment order - override only if you installed
+  # it under a different release name.
+  host: "m8flow-redis"
 
 nats:
   enabled: true
@@ -688,7 +705,10 @@ flask:
 
 
 minio:
-  endpoint: http://minio:9000
+  # Default matches the m8flow-minio chart's own release/service name in
+  # this repo's standard deployment order ("minio" does not exist and
+  # silently fails all attachment/template storage calls).
+  endpoint: http://m8flow-minio:9000
 
 spiffworkflow:
   backendUrl: ""
@@ -707,6 +727,8 @@ spiffworkflow:
       identifier: master
       uri: ""
       internalUri: ""
-      clientId: ""
+      # "admin-cli" is Keycloak's own built-in client in the master realm -
+      # always exists, not environment-specific, no reason to require it.
+      clientId: "admin-cli"
       clientSecret: ""
   

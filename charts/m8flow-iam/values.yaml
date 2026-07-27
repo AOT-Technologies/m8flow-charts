@@ -86,8 +86,12 @@ usePasswordFiles: true
 ##
 image:
   registry: docker.io
-  repository: m8flow/keycloak
-  tag: 26.3.3-debian-12-r0
+  # The real image is m8flow's own custom-built Keycloak (custom entrypoint,
+  # m8flow theme, realm import, mapper SPIs) — not a generic upstream/Bitnami
+  # Keycloak image. The previous defaults here ("m8flow/keycloak" at a
+  # generic Bitnami-style tag) don't exist and would fail to pull.
+  repository: m8flow/m8flow-keycloak
+  tag: 1.0.6-rc
   digest: ""
   ## Specify a imagePullPolicy
   ## ref: https://kubernetes.io/docs/concepts/containers/images/#pre-pulled-images
@@ -131,10 +135,20 @@ proxyHeaders: "xforwarded"
 ## Should always be set to true in production, unless your reverse proxy overwrites the Host header.
 ## If enabled, the ingress.hostname option needs to be specified.
 ##
-hostnameStrict: false
+## MUST be true behind the ALB: ALB does not send an X-Forwarded-Port header,
+## so with this false, Keycloak dynamically resolves its own advertised
+## hostname AND falls back to its internal container port (6842) instead of
+## 443, producing broken https://<host>:6842/... URLs in OIDC redirects that
+## the browser cannot reach. Setting true forces Keycloak to use KC_HOSTNAME
+## (ingress.hostname) verbatim, at the standard 443/https implied by KC_PROXY=edge.
+hostnameStrict: true
 ## @param httpEnabled Force enabling HTTP endpoint (by default is only enabled if TLS is disabled)
 ##
-httpEnabled: false
+## MUST be true with proxy: edge (this chart's default) - TLS terminates at
+## the ALB, so Keycloak itself only ever receives plain HTTP inside the
+## cluster. Leaving this false makes Keycloak refuse to bind at all behind
+## a TLS-terminating proxy, and the pod never becomes ready.
+httpEnabled: true
 ## @param httpRelativePath Set the path relative to '/' for serving resources
 ##
 httpRelativePath: "/"
@@ -482,8 +496,15 @@ service:
 ##
 ingress:
   ## @param ingress.enabled Enable ingress record generation for Keycloak
+  ## Required for real browser-based login: the browser must be redirected
+  ## to Keycloak's own authorization endpoint directly, so it needs a URL
+  ## reachable from outside the cluster, not just the internal ClusterIP
+  ## Service. Without this, SPIFFWORKFLOW_BACKEND_AUTH_CONFIGS__0__uri has
+  ## nothing valid to point at and login fails with a 500
+  ## ("SecurityException: Disallowed protocol") before ever reaching
+  ## Keycloak - confirmed 2026-07-27.
   ##
-  enabled: false
+  enabled: true
   ## @param ingress.pathType Ingress path type
   ##
   pathType: ImplementationSpecific
@@ -503,8 +524,13 @@ ingress:
   ##
   controller: default
   ## @param ingress.path Default path for the ingress record
+  ## With pathType: ImplementationSpecific (this chart's default), AWS's ALB
+  ## controller treats this as a literal path pattern with no implicit
+  ## wildcard (same class of bug already fixed on m8flow-backend's own
+  ## ingress.path - see operations guide §6) - needs an explicit /* to match
+  ## anything under /realms, not just the literal path "/realms".
   ##
-  path: "{{ .Values.httpRelativePath }}"
+  path: "/realms/*"
   ## @param ingress.servicePort Backend service port to use
   ## Default is http. Alternative is https.
   ##
@@ -550,7 +576,37 @@ ingress:
   ##     serviceName: ssl-redirect
   ##     servicePort: use-annotation
   ##
-  extraPaths: []
+  ## Real usage here: Keycloak needs several paths beyond /realms/* (the
+  ## primary ingress.path above) reachable from the browser - /resources
+  ## (login theme assets), /admin (admin console), /robots.txt. Renders via
+  ## a plain `toYaml` (see templates/ingress.yaml), not `tpl` - template
+  ## expressions are NOT evaluated here, only literal values. "m8flow-iam"
+  ## below must match this chart's actual release name if installed under
+  ## a different one. Same ImplementationSpecific /* wildcard requirement
+  ## as ingress.path (see its own comment above).
+  ##
+  extraPaths:
+    - path: /resources/*
+      pathType: ImplementationSpecific
+      backend:
+        service:
+          name: m8flow-iam
+          port:
+            name: http
+    - path: /admin/*
+      pathType: ImplementationSpecific
+      backend:
+        service:
+          name: m8flow-iam
+          port:
+            name: http
+    - path: /robots.txt
+      pathType: ImplementationSpecific
+      backend:
+        service:
+          name: m8flow-iam
+          port:
+            name: http
   ## @param ingress.extraTls The tls configuration for additional hostnames to be covered with this ingress record.
   ## see: https://kubernetes.io/docs/concepts/services-networking/ingress/#tls
   ## extraTls:

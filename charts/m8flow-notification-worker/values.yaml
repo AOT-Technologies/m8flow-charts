@@ -4,7 +4,10 @@ image:
   repository: m8flow/m8flow-backend
   pullPolicy: Always
   # Overrides the image tag whose default is the chart appVersion.
-  tag: "1.0.1-rc"
+  # MUST match m8flow-backend's tag — see the comment there. All
+  # m8flow-backend-image consumers share one DB/Alembic migration chain.
+  # Also: notification_worker.py itself doesn't exist before 1.0.6-rc.
+  tag: "1.0.6-rc"
     ## Optionally specify an array of imagePullSecrets (secrets must be manually created in the namespace)
   ## ref: https://kubernetes.io/docs/tasks/configure-pod-container/pull-image-private-registry/
   ## Example:
@@ -613,8 +616,14 @@ defaultTenantId: ""
 # ------------------------------------------------------------------------------
 backend:
   bpmnSpecAbsoluteDir: /app/process_models
-  swUpgradeDb: "false"
-  m8flowUpgradeDb: "false"
+  # Unlike m8flow-nats-consumer (which relies on m8flow-backend having
+  # already migrated), this component's code needs the
+  # m8flow_external_form_requests table, which older backend images never
+  # migrated. Default true so it always runs its own Alembic check on
+  # startup - safe even when backend already migrated, since Alembic
+  # migrations are version-tracked and a second run just sees nothing new.
+  swUpgradeDb: "true"
+  m8flowUpgradeDb: "true"
   runningInCeleryWorker: "false"
   celeryEnabled: "false"
   corsAllowOrigins: "*"
@@ -676,7 +685,8 @@ nats:
 # Redis
 # ------------------------------------------------------------------------------
 redis:
-  host: ""
+  # Default matches the m8flow-redis chart's own release/service name.
+  host: "m8flow-redis"
 
 # ------------------------------------------------------------------------------
 # SQLAlchemy
@@ -695,7 +705,8 @@ flask:
 # MinIO
 # ------------------------------------------------------------------------------
 minio:
-  endpoint: ""
+  # Default matches the m8flow-minio chart's own release/service name.
+  endpoint: "http://m8flow-minio:9000"
 
 # ------------------------------------------------------------------------------
 # m8flow

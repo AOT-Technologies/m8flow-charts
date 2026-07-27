@@ -46,18 +46,49 @@ pass (2026-07-27) — see §6 and §7 for exactly which.
 | Storage class that does NOT work | `gp2` — exists as a StorageClass object but has no EBS CSI driver behind it; any PVC using it hangs `Pending` forever. See §8. |
 | Docker org | `docker.io/m8flow/*` — public, 7 repos: `m8flow-backend`, `m8flow-frontend`, `m8flow-keycloak` *(not `keycloak`!)*, `m8flow-connector-proxy`, `mcp-server`, `common`, `m8flow-python-base` |
 
-As of 2026-07-27 (second pass, same day): **all 7 components on the team's
-"required" tracking-sheet list are deployed and healthy** —
-`m8flow-backend`, `m8flow-connector-proxy`, `m8flow-celery-worker`,
-`m8flow-frontend`, `m8flow-iam` (Keycloak), `m8flow-minio`, and
-`m8flow-nats-consumer`. Frontend and backend share a real, provisioned AWS
-ALB with working path-based routing, verified with actual HTTP traffic
-through the ALB itself. None of backend/nats-consumer/celery-worker/iam
-were actually blocked by a Docker image bug as first suspected — see §6
-for the real root causes (mostly incomplete chart wiring that had simply
-never been exercised by a real install before) and §7 for what's genuinely
-still open (mostly optional components: celery-flower, and charts that
-don't exist yet at all for mcp-server-service/jira-mcp/notification-worker).
+As of 2026-07-27 (third pass, same day): **every component is deployed and
+healthy, and login through the real domain (`https://demo.m8flow.ai/`) works
+end to end** — `m8flow-backend`, `m8flow-connector-proxy`,
+`m8flow-celery-worker`, `m8flow-celery-flower`, `m8flow-frontend`,
+`m8flow-iam` (Keycloak), `m8flow-minio`, `m8flow-nats-consumer`,
+`m8flow-notification-worker`, and `m8flow-mcp-server-service`. Frontend,
+backend, and Keycloak all share one real, provisioned AWS ALB
+(`k8s-m8flowdemo-...`) with working path-based routing (`/api/*` →
+backend, `/realms/*` + `/admin/*` + `/resources/*` + `/robots.txt` →
+Keycloak, `/*` → frontend), verified with actual browser traffic — not
+just in-cluster Service calls. `m8flow-qa-jira-mcp` has no image or source
+yet; nothing to deploy.
+
+This pass fixed a genuine, 4-bug chain that broke the OAuth login flow
+end to end (`SecurityException: Disallowed protocol` → 502 → an ALB
+routing gap) — see §6 for the full root-cause writeup of each, and §9 for
+the troubleshooting patterns they left behind. Every fix from this pass is
+now baked into chart *defaults*, not just live `--set` overrides — a fresh
+`helm install` of every chart in this repo, following §5 exactly, should
+reach this same working state without hitting any of them again.
+
+**A follow-up pass (same day) went further**, after a real login surfaced
+two more issues (`401 invalid_tenant`, then a `500` on
+`KEYCLOAK_ADMIN_PASSWORD ... must be set for realm creation`) — see §6 for
+both root causes. Rather than just fixing the two immediate bugs, this
+pass closed the underlying category: **every place this repo previously
+needed a value hand-copied between two `helm install` commands, or a
+manual post-install step run once by hand, is now either auto-detected in
+the chart's own templates (Keycloak's bootstrap admin, via Helm's
+`lookup` — §4a) or auto-run as a Helm hook Job (the tenant/Organization ID
+sync — §4b).** Combined with §4a's `required(...)` guards (added the
+first pass), the intent is that a fresh install now either **works** or
+**fails immediately with a specific, actionable error** — never deploys
+silently broken and fails later at first real use, which is what every bug
+found across both passes actually looked like before being fixed.
+
+**Honest scope of that claim:** this covers `m8flow-charts` — the Helm
+layer. It does not cover `m8flow-deployment` (the Terraform that
+provisions the EKS cluster, RDS, ALB controller, IAM roles, etc. these
+charts run on top of) — that repo hasn't been audited this session for the
+equivalent property ("does a fresh clone provision the infra without
+manual fixes"). Don't assume it's equally flawless without checking; see
+§11.
 
 Releases currently installed in `demo`, and their real health, as of last
 verification — this will go stale, treat it as a snapshot:
@@ -169,16 +200,205 @@ environment; the DB-specific ones (`backend/database-uri`,
 `keycloak/db-username`, `keycloak/db-password`) are **not** — they point at
 the old, now-decommissioned RDS instance, not this one.
 
+### 4a. Required install-time values, by chart — the complete reference
+
+Every field below is enforced with Helm's `required(...)` as of this pass —
+`helm install`/`helm upgrade` fails immediately with the named field and a
+one-line hint if you leave any of them unset, rather than deploying
+something that only fails later at first real use (exactly what happened
+during this pass's login-bug chain — see §6). Fields **not** in this list
+already have working defaults; you don't need to pass them for a standard
+single-domain install like this one.
+
+Values that must be **byte-identical across every chart listed in the
+"shared with" column** are the single most common way to silently break
+things — get one of these wrong (typo, regenerated instead of reused) and
+the affected component deploys, looks healthy, and fails at first real use,
+same as if it were never set at all.
+
+**`m8flow-backend`** (also install into `m8flow-nats-consumer`,
+`m8flow-celery-worker`, `m8flow-celery-flower`, `m8flow-notification-worker`
+— see their own rows below for which fields specifically):
+
+| Field | Example | Shared with |
+|---|---|---|
+| `backend.databaseUri` | `postgresql://postgres:<pw>@<rds-host>:5432/m8flow` | all 5 backend-family charts |
+| `backend.encryptionKey` | `openssl rand -hex 16` output — see §4 for the exact format | all 5 backend-family charts |
+| `backend.openIdServerUrl` | `https://<your-domain>/realms/m8flow` | — |
+| `backend.openIdClientId` | `m8flow-backend` | must match a real Keycloak client |
+| `backend.openIdClientSecretKey` | Keycloak's `m8flow-backend` client secret | — |
+| `backend.urlForFrontend` | `https://<your-domain>` | — |
+| `flask.sessionSecretKey` | any strong random string | all 5 backend-family charts |
+| `keycloak.url` | `https://<your-domain>` | — |
+| `keycloak.hostname` | `https://<your-domain>` | — |
+| `nats.url` | `nats://<user>:<pass>@m8flow-nats:4222` (credentials from `m8flow-nats`'s auto-generated Secret — see §4) | all charts that talk to NATS |
+| `publicBaseUrl` | `https://<your-domain>` | — |
+| `spiffworkflow.backendUrl` | `https://<your-domain>` | — |
+| `spiffworkflow.authConfigs.zero.uri` | `https://<your-domain>/realms/m8flow` | — |
+| `spiffworkflow.authConfigs.zero.internalUri` | `http://m8flow-iam:6842/realms/m8flow` | — |
+| `spiffworkflow.authConfigs.zero.clientSecret` | same as `backend.openIdClientSecretKey` | — |
+| `spiffworkflow.authConfigs.one.uri` | `https://<your-domain>/realms/master` | — |
+| `spiffworkflow.authConfigs.one.internalUri` | `http://m8flow-iam:6842/realms/master` | — |
+| `ingress.hostname` | your domain, bare (no scheme) | m8flow-iam, m8flow-frontend (same value, same ALB group) |
+| `ingress.annotations` (cert ARN, `group.name`, `group.order: "10"`) | see §5's `backend` subsection for the exact block | m8flow-iam (`"20"`), m8flow-frontend (`"100"`) — same `group.name`, ascending `group.order` |
+
+**`m8flow-nats-consumer`, `m8flow-celery-worker`, `m8flow-celery-flower`,
+`m8flow-notification-worker`** each need their own copies of:
+`backend.databaseUri` (or `database.uri` — field name varies by chart, see
+§5), `backend.encryptionKey` (must match backend's exactly),
+`flask.sessionSecretKey` (must match backend's exactly), `nats.url` (worker
+charts that use NATS only). `redis.host`/`minio.endpoint` now have working
+defaults (`m8flow-redis`/`http://m8flow-minio:9000`) and don't need
+overriding unless you renamed those releases.
+
+**All five backend-family charts** (`m8flow-backend` plus the four above)
+also need `keycloak.adminUser`/`keycloak.adminPassword` (`m8flowIam.adminUser`/
+`adminPassword` on `m8flow-celery-worker`/`m8flow-celery-flower`) — **not**
+the same thing as `backend.openIdClientSecretKey`. This is Keycloak's own
+master-realm bootstrap admin, used for realm/tenant-provisioning Admin API
+calls.
+
+**As of this pass, you don't need to set this manually.** Every one of
+these five charts' `templates/secrets.yaml` now auto-detects it via Helm's
+`lookup` function, reading `m8flow-iam`'s own live Secret directly (works
+as long as `m8flow-iam` is installed first, under release name `m8flow-iam`,
+in the same namespace — the convention every install command in this guide
+already follows). An explicit `keycloak.adminUser`/`adminPassword` value,
+if you set one, always takes priority over the auto-detected one. If
+`m8flow-iam` isn't installed yet (or under a different release name) and
+you didn't set an explicit value, `helm install`/`upgrade` fails with a
+clear `required(...)` error rather than deploying with an empty credential.
+To retrieve the live value yourself (for verification, or to set it
+explicitly):
+
+```bash
+kubectl get secret m8flow-iam -n demo -o jsonpath='{.data.KEYCLOAK_ADMIN}' | base64 -d        # username, "Admin" by default
+kubectl get secret m8flow-iam -n demo -o jsonpath='{.data.KEYCLOAK_ADMIN_PASSWORD}' | base64 -d  # password, auto-generated
+```
+
+Must be identical across all five charts, same rule as `backend.encryptionKey`.
+
+**`m8flow-iam`**:
+
+| Field | Example |
+|---|---|
+| `externalDatabase.host` | your RDS endpoint |
+| `externalDatabase.user` | `postgres` (or your own role) |
+| `externalDatabase.password` | RDS master password |
+| `ingress.hostname` | same domain as backend/frontend |
+| `ingress.annotations` | same ALB group as backend/frontend, `group.order: "20"` |
+| `m8flowBackendUrl` | `https://<your-domain>` |
+| `m8flowBackendUrlForFrontend` | `https://<your-domain>` |
+
+**`m8flow-frontend`**:
+
+| Field | Example |
+|---|---|
+| `ingress.hostname` | same domain as backend/iam |
+| `ingress.annotations` | same ALB group, `group.order: "100"` (must sort after backend and iam so their more-specific paths win) |
+
+**`m8flow-mcp-server-service`**:
+
+| Field | Example |
+|---|---|
+| `mcp.keycloak.clientSecret` | the mcp-server-service Keycloak client's secret |
+
+**`m8flow-redis`, `m8flow-minio`, `m8flow-nats`, `m8flow-connector-proxy`**:
+`persistence.storageClass` — this cluster's default StorageClass (`gp2`) has
+no CSI driver behind it and any PVC using it hangs `Pending` forever (see
+§7/§8); every chart needing persistent storage here must explicitly set
+`persistence.storageClass=efs-demo` (or your own working StorageClass name).
+This is a genuine environment fact, not a chart bug — the chart's own
+empty-string default (meaning "use the cluster's default StorageClass") is
+the normal, safe Helm convention; it's *this cluster* that doesn't have a
+working default.
+
+### 4b. Automatic — syncing the seeded tenant to Keycloak's Organization ID
+
+**As of this pass, this is fully automated — no manual step required.**
+`m8flow-backend`'s chart now includes a `post-install,post-upgrade` Helm
+hook Job (`templates/tenant-sync-job.yaml`, controlled by
+`tenantSync.enabled`, on by default) that does exactly what used to be a
+manual multi-step process, every time you `helm install`/`helm upgrade
+m8flow-backend`.
+
+**Why this exists at all:** the Keycloak realm-import baked into the
+`m8flow-keycloak` image creates an Organization named `m8flow` with a
+**randomly generated UUID** as its `id` — different every fresh install.
+The backend's login flow resolves the tenant for a request from that UUID
+(out of the JWT), and looks it up against the `m8flow_tenant` table's
+`id`/`slug` columns. The seed migration that creates that row gives it
+`id='m8flow'` (a fixed string) — which never matches Keycloak's actual
+generated UUID on its own. Without reconciling the two, every real login
+(past the Keycloak form itself) fails with `401 invalid_tenant`.
+
+**What the Job actually does**, using credentials it already has as
+Secret env vars (no new values to configure):
+
+1. Polls Keycloak's admin API until reachable (handles the Job racing
+   Keycloak's own startup).
+2. Gets a master-realm admin token and looks up the `m8flow` Organization's
+   real `id`.
+3. Polls until the `m8flow_tenant` table exists (handles the Job racing
+   backend's own first-boot migrations, which is what actually creates
+   that table/row).
+4. Compares the tenant row's current `id` against Keycloak's — if they
+   already match, exits immediately, doing nothing (safe, cheap no-op on
+   every subsequent `helm upgrade`).
+5. If they don't match: in one transaction, clears any `refresh_token`
+   rows referencing the old id (it's an FK target) and updates the tenant
+   row's `id` to Keycloak's real value.
+
+Any precondition that isn't met yet (Keycloak unreachable, organization not
+found, tenant table/row doesn't exist yet) makes the Job exit `0` (success,
+not failure) with a log line explaining what it's still waiting on — it
+won't fail your `helm install` over a timing race; it just means the sync
+will pick up cleanly on the *next* `helm upgrade` instead. Check its output
+any time with:
+
+```bash
+kubectl logs -n demo job/m8flow-backend-tenant-sync
+```
+
+To disable it (e.g. you're managing tenant seeding a different way):
+`--set tenantSync.enabled=false`.
+
 ---
 
 ## 5. Deployment order and exact commands
 
+**Read §4a first** — every command below only shows the values that don't
+already have a working default; §4a has the complete field list per chart,
+with explanations, if a command here looks incomplete.
+
 Dependencies: redis/minio/nats have none. connector-proxy is standalone.
-backend needs redis+minio+nats+RDS. nats-consumer/celery-worker/celery-flower
-all **import the full backend application internally** (not a lightweight
-client — literally `from m8flow_backend.app import app`), so they need the
-exact same config surface as backend itself, not just their own
-component-specific settings. Keycloak needs RDS. Frontend needs backend.
+`m8flow-iam` needs RDS, and should go in **before** the backend-family
+charts now (not "either order," as an earlier pass of this doc said) —
+those five charts' Keycloak-admin-credential auto-detection (§4a) and
+Keycloak-URL values both assume Keycloak already exists. backend needs
+redis+minio+nats+RDS+iam. nats-consumer/celery-worker/celery-flower/
+notification-worker all **import the full backend application internally**
+(not a lightweight client — literally `from m8flow_backend.app import
+app`), so they need the exact same config surface as backend itself, not
+just their own component-specific settings — install backend first so you
+can point them at the exact same secret values. Frontend needs backend and
+iam's ingress rules to exist first for correct ALB rule priority (`§5`'s
+frontend section explains why).
+
+Recommended order: **redis → minio → nats → connector-proxy → iam →
+backend → (nats-consumer, celery-worker, celery-flower, notification-worker,
+mcp-server-service, in any order) → frontend**.
+
+The commands below assume a real domain and ACM cert already exist (§12
+covers setting that up once, via Terraform/ACM/Route53 — it's a
+prerequisite for these commands, not something they do for you) —
+substitute your own domain and certificate ARN throughout.
+
+```bash
+export DOMAIN="demo.m8flow.ai"                                                          # your real domain
+export CERT_ARN="arn:aws:acm:ca-central-1:653405621825:certificate/cd080fef-15cf-489c-b3bb-ae13e470f5e3"  # your ACM cert ARN, see §12
+export ALB_GROUP="m8flow-demo"                                                          # any name; must be identical across backend/iam/frontend
+```
 
 ### redis
 
@@ -238,7 +458,56 @@ helm install m8flow-connector-proxy charts/m8flow-connector-proxy -n demo \
   --set persistence.enabled=false
 ```
 
+### iam (Keycloak)
+
+**Install this before the backend-family charts** — they auto-detect
+Keycloak's bootstrap admin credentials from this release's own Secret
+(§4a), and need real Keycloak URLs pointing at a realm that already
+exists.
+
+```bash
+RDS_SECRET_ARN=$(cd ../m8flow-deployment/envs/shared && terraform output -raw rds_master_user_secret_arn)
+RDS_PASSWORD=$(aws secretsmanager get-secret-value --secret-id "$RDS_SECRET_ARN" \
+  --region ca-central-1 --query SecretString --output text | python3 -c "import json,sys; print(json.load(sys.stdin)['password'])")
+
+helm dependency update charts/m8flow-iam
+helm install m8flow-iam charts/m8flow-iam -n demo \
+  --set externalDatabase.host="m8flow-postgres.ccizdidwz3tj.ca-central-1.rds.amazonaws.com" \
+  --set-string externalDatabase.password="$RDS_PASSWORD" \
+  --set ingress.hostname="$DOMAIN" \
+  --set ingressClassName=alb \
+  --set-string ingress.annotations."alb\.ingress\.kubernetes\.io/scheme"=internet-facing \
+  --set-string ingress.annotations."alb\.ingress\.kubernetes\.io/target-type"=ip \
+  --set-string ingress.annotations."alb\.ingress\.kubernetes\.io/certificate-arn"="$CERT_ARN" \
+  --set-string ingress.annotations."alb\.ingress\.kubernetes\.io/ssl-redirect"="443" \
+  --set-string ingress.annotations."alb\.ingress\.kubernetes\.io/listen-ports"='[{"HTTP":80},{"HTTPS":443}]' \
+  --set-string ingress.annotations."alb\.ingress\.kubernetes\.io/group\.name"="$ALB_GROUP" \
+  --set-string ingress.annotations."alb\.ingress\.kubernetes\.io/group\.order"="20" \
+  --set m8flowBackendUrl="https://$DOMAIN" \
+  --set m8flowBackendUrlForFrontend="https://$DOMAIN"
+```
+
+That's the complete command — `image.repository`/`tag`, `httpEnabled`,
+`hostnameStrict`, `proxyHeaders`, `containerSecurityContext`/
+`podSecurityContext` UIDs, and `args` all now have correct working
+defaults (§6) and don't need overriding. Admin password is auto-generated
+by the chart itself (`common.secrets.passwords.manage`, preserved across
+upgrades) — retrieve it with `kubectl get secret m8flow-iam -n demo -o
+jsonpath='{.data.KEYCLOAK_ADMIN_PASSWORD}' | base64 -d` (username:
+`KEYCLOAK_ADMIN` key, same command). This is also the value the
+backend-family charts auto-detect (§4a) — you shouldn't need to copy it
+anywhere yourself.
+
+`ingress.path`/`extraPaths` (`/realms/*`, `/admin/*`, `/resources/*`,
+`/robots.txt`) and `hostnameStrict: true` are both chart defaults now
+(§6) — don't skip verifying them if you're on an older checkout, since a
+`helm upgrade --reuse-values` from before this pass won't have picked
+either up (see the `--reuse-values` entry in §9).
+
 ### backend
+
+**Install `m8flow-iam` first** (above) — this command relies on it for
+Keycloak-admin-credential auto-detection.
 
 ```bash
 helm dependency build charts/m8flow-backend
@@ -252,20 +521,48 @@ NATS_USER=$(kubectl get secret m8flow-nats -n demo -o jsonpath='{.data.M8FLOW_NA
 NATS_PASS=$(kubectl get secret m8flow-nats -n demo -o jsonpath='{.data.M8FLOW_NATS_PASSWORD}' | base64 -d)
 ENCRYPTION_KEY=$(openssl rand -hex 16)   # see §4 — must NOT be a pre-encoded Fernet key
 SESSION_KEY=$(openssl rand -hex 32)
+OIDC_CLIENT_SECRET="<the m8flow-backend Keycloak client's secret>"   # see §12/§5 mcp-server-service for how to retrieve/verify this
 
 helm install m8flow-backend charts/m8flow-backend -n demo \
   --set backend.databaseUri="postgresql://postgres:${RDS_PW_ENC}@m8flow-postgres.ccizdidwz3tj.ca-central-1.rds.amazonaws.com:5432/m8flow" \
   --set backend.bpmnSpecAbsoluteDir="/app/process_models" \
   --set backend.encryptionKey="$ENCRYPTION_KEY" \
-  --set backend.openIdClientSecretKey="JXeQExm0JhQPLumgHtIIqf52bDalHz0q" \
+  --set backend.openIdClientId="m8flow-backend" \
+  --set backend.openIdClientSecretKey="$OIDC_CLIENT_SECRET" \
+  --set backend.openIdServerUrl="https://$DOMAIN/realms/m8flow" \
+  --set backend.urlForFrontend="https://$DOMAIN" \
   --set flask.sessionSecretKey="$SESSION_KEY" \
-  --set redis.host="m8flow-redis" \
-  --set minio.endpoint="http://m8flow-minio:9000" \
+  --set keycloak.url="https://$DOMAIN" \
+  --set keycloak.hostname="https://$DOMAIN" \
   --set nats.enabled=true \
   --set nats.url="nats://${NATS_USER}:${NATS_PASS}@m8flow-nats:4222" \
-  --set processModels.persistence.enabled=false \
-  --set templates.persistence.enabled=false
+  --set publicBaseUrl="https://$DOMAIN" \
+  --set spiffworkflow.backendUrl="https://$DOMAIN" \
+  --set spiffworkflow.authConfigs.zero.uri="https://$DOMAIN/realms/m8flow" \
+  --set spiffworkflow.authConfigs.zero.internalUri="http://m8flow-iam:6842/realms/m8flow" \
+  --set spiffworkflow.authConfigs.zero.clientSecret="$OIDC_CLIENT_SECRET" \
+  --set spiffworkflow.authConfigs.one.uri="https://$DOMAIN/realms/master" \
+  --set spiffworkflow.authConfigs.one.internalUri="http://m8flow-iam:6842/realms/master" \
+  --set ingress.ingressClassName=alb \
+  --set ingress.hostname="$DOMAIN" \
+  --set-string ingress.annotations."alb\.ingress\.kubernetes\.io/scheme"=internet-facing \
+  --set-string ingress.annotations."alb\.ingress\.kubernetes\.io/target-type"=ip \
+  --set-string ingress.annotations."alb\.ingress\.kubernetes\.io/certificate-arn"="$CERT_ARN" \
+  --set-string ingress.annotations."alb\.ingress\.kubernetes\.io/ssl-redirect"="443" \
+  --set-string ingress.annotations."alb\.ingress\.kubernetes\.io/listen-ports"='[{"HTTP":80},{"HTTPS":443}]' \
+  --set-string ingress.annotations."alb\.ingress\.kubernetes\.io/group\.name"="$ALB_GROUP" \
+  --set-string ingress.annotations."alb\.ingress\.kubernetes\.io/group\.order"="10"
 ```
+
+Not shown above because they already have correct working defaults (§6):
+`redis.host` (`m8flow-redis`), `minio.endpoint` (`http://m8flow-minio:9000`),
+`ingress.path` (`/api/*`), `processModels.persistence.enabled`/
+`templates.persistence.enabled` (`false`), and — as long as `m8flow-iam`
+was installed first, under that exact release name — `keycloak.adminUser`/
+`adminPassword` (auto-detected, §4a).
+
+This also fires the tenant-sync hook Job automatically (§4b) — no
+follow-up step needed.
 
 **On Git Bash / MSYS on Windows**, prefix any `--set` whose *value* looks like
 a path (e.g. `bpmnSpecAbsoluteDir=/app/process_models`) with
@@ -274,20 +571,21 @@ into something like `C:/Program Files/Git/app/process_models` before Helm
 ever sees it. `--set-file` arguments (the flag's own filename, not the
 templated value) are not affected and don't need this.
 
-Confirmed healthy as of 2026-07-27 — see §6 for what was actually wrong
-(it was never really the "missing mysqlclient" issue §7 used to describe).
+Confirmed healthy — see §6 for the full chain of what was actually wrong
+across this pass and the one before it (it was never really the "missing
+mysqlclient" issue §7 used to describe).
 
 ### nats-consumer
 
 **Needs its own full copy of the shared secrets** — `databaseUri`,
 `encryptionKey` (same value as backend's), `sessionSecretKey` (same value as
 backend's), and `bpmnSpecAbsoluteDir`. A bare `helm install` with only the
-NATS-specific fields below will install cleanly but crash-loop at runtime
-with a sequence of different missing-config errors (BPMN dir, then
-encryption key, then session key, then DB URI) — each fixed one at a time
-looks like a chart bug, but it's really just an incomplete install command.
-Use the *same* `$ENCRYPTION_KEY`/`$SESSION_KEY`/database URI you used for
-backend, not fresh ones:
+NATS-specific fields below will fail fast now (§4a's `required(...)`
+guards), rather than installing cleanly and crash-looping at runtime the
+way it used to. Use the *same* `$ENCRYPTION_KEY`/`$SESSION_KEY`/database
+URI/`$OIDC_CLIENT_SECRET` you used for backend, not fresh ones —
+`keycloak.adminUser`/`adminPassword` auto-detect from `m8flow-iam` the same
+way backend's do (§4a), no need to pass them:
 
 ```bash
 helm dependency update charts/m8flow-nats-consumer
@@ -296,51 +594,38 @@ helm install m8flow-nats-consumer charts/m8flow-nats-consumer -n demo \
   --set backend.bpmnSpecAbsoluteDir="/app/process_models" \
   --set backend.encryptionKey="$ENCRYPTION_KEY" \
   --set flask.sessionSecretKey="$SESSION_KEY" \
-  --set processModels.persistence.enabled=false \
-  --set templates.persistence.enabled=false \
   --set nats.url="nats://${NATS_USER}:${NATS_PASS}@m8flow-nats:4222" \
-  --set redis.host="m8flow-redis" \
-  --set nats.subject="m8flow.events.>" \
-  --set nats.streamName="m8flow-events" \
-  --set nats.dedupTTL="86400"
+  --set spiffworkflow.authConfigs.zero.clientSecret="$OIDC_CLIENT_SECRET"
 ```
 
-`nats.subject`/`nats.streamName` above are reasonable defaults inferred from
-the app's own source comments (`m8flow.events.<tenant-slug>.<event-type>`),
-not values handed down by the team — confirm these are actually correct
-against real usage once someone who knows the intended NATS subject
-taxonomy can confirm.
+`nats.subject`/`nats.streamName`/`nats.dedupTTL`/`redis.host` and
+`processModels.persistence.enabled`/`templates.persistence.enabled` all
+have correct working defaults now (§6) and don't need overriding.
 
-Confirmed healthy as of 2026-07-27 (connects, creates its JetStream stream
-and durable consumer, "Consumer loop started").
+Confirmed healthy (connects, creates its JetStream stream and durable
+consumer, "Consumer loop started").
 
 ### celery-worker
 
-Confirmed healthy as of 2026-07-27 — `celery@... ready`, connected to
-`redis://m8flow-redis:6379/0`, registered its tasks. This chart had never
-been installed before this pass, so it carried a large number of latent
-gaps only a real install surfaces (see §6): 11 env vars the Deployment
-referenced but that were never defined in `configmap.yaml`/`secrets.yaml`
-at all, a duplicate env entry, `extraVolumes` defaulting to PVCs with an
-empty `claimName`, an underscore in a volume name, a `containerPorts` vs
-`containerPort` typo blocking templating outright, and
-`celery.brokerUrl`/`resultBackend` hardcoded to a `redis://redis:6379/0`
-hostname that doesn't exist in this environment.
+Confirmed healthy — `celery@... ready`, connected to
+`redis://m8flow-redis:6379/0`, registered its tasks.
 
-Install needs the *same* shared secrets as backend (§4): same
+Install needs the *same* shared secrets as backend (§4a): same
 `backend.encryptionKey`, `flask.sessionSecretKey`, `database.uri` (this
 chart's key is `database.uri`, not `backend.databaseUri` like other
 charts — an inconsistency worth knowing about, not "fixed" since it's not
-wrong, just different), and the same credentialed `nats.url`:
+wrong, just different), and the same credentialed `nats.url`. Same
+auto-detection for `m8flowIam.adminUser`/`adminPassword` applies (§4a).
 
 ```bash
 helm install m8flow-celery-worker charts/m8flow-celery-worker -n demo \
-  --set-file database.uri=<path-to-file-with-same-db-uri-as-backend> \
-  --set-file backend.encryptionKey=<path-to-file-with-same-key-as-backend> \
-  --set-file flask.sessionSecretKey=<path-to-file-with-same-key-as-backend> \
-  --set-file nats.url=<path-to-file-with-credentialed-nats-url> \
-  --set redis.host="m8flow-redis"
+  --set database.uri="postgresql://postgres:${RDS_PW_ENC}@m8flow-postgres.ccizdidwz3tj.ca-central-1.rds.amazonaws.com:5432/m8flow" \
+  --set backend.encryptionKey="$ENCRYPTION_KEY" \
+  --set flask.sessionSecretKey="$SESSION_KEY" \
+  --set nats.url="nats://${NATS_USER}:${NATS_PASS}@m8flow-nats:4222"
 ```
+
+`redis.host`/`minio.endpoint` already have correct working defaults.
 
 celery-worker also runs through `run_m8flow_celery_worker.sh`, which had
 the identical `is_running_in_container()` bug described in §7 — already
@@ -348,115 +633,40 @@ fixed in `m8flow`'s source; `M8FLOW_BACKEND_USE_UV=false` is now baked into
 this chart's `extraEnvVars` default (as it is for backend/nats-consumer),
 safe to keep even once a rebuilt image includes the source fix.
 
-### iam (Keycloak)
-
-Confirmed healthy as of 2026-07-27 — real Keycloak 26.6.1 server up, the
-`m8flow` realm imported, and a live `HTTP 200` from
-`m8flow-iam:6842/realms/m8flow/.well-known/openid-configuration` verified
-from another pod. This chart, too, had never been installed before —
-unusually gap-ridden even by this repo's standards (§6 has the full list):
-no `service.yaml` or `serviceaccount.yaml` at all, two named-template
-references to helpers that didn't exist, a StatefulSet selector that
-didn't match its own pod template (hard validation error), a `{{-
-include }}` trim marker eating a required space and producing invalid
-YAML, a UID/GID mismatch (chart defaulted to Bitnami's usual 1001, but
-this custom image's actual user is 1000 — copied from Bitnami's own
-Keycloak chart along with a `prepareWriteDirs` init container that
-targeted `/opt/bitnami/keycloak/*` paths that don't exist in this image at
-all, since it's built on the standard upstream Keycloak image instead),
-empty `command`/`args` (the custom entrypoint forwards straight to `kc.sh
-"$@"` — with nothing, `kc.sh` just prints usage and never starts; needs
-`start --import-realm`, and specifically `--import-realm` or the realm
-file the entrypoint prepares is silently never imported), an empty
-`proxyHeaders` default Keycloak rejects outright, and an
-`externalDatabase.user` default (`bn_keycloak`) that doesn't exist on this
-repo's RDS instance (only a `postgres` master user was ever created).
-
-```bash
-helm dependency update charts/m8flow-iam
-helm install m8flow-iam charts/m8flow-iam -n demo \
-  --set image.repository=m8flow/m8flow-keycloak \
-  --set image.tag=1.0.6-rc \
-  --set httpEnabled=true \
-  --set externalDatabase.host=m8flow-postgres.ccizdidwz3tj.ca-central-1.rds.amazonaws.com \
-  --set-file externalDatabase.password=<path-to-file-with-rds-master-password>
-```
-
-`image.tag` — check `docker.io/m8flow/m8flow-keycloak` tags for the newest;
-`1.0.6-rc` was current as of this writing, not the chart's default
-`26.3.3-debian-12-r0`. Admin password is auto-generated by the chart itself
-(`common.secrets.passwords.manage`, preserved across upgrades) — no need to
-supply one manually; retrieve it from the `KEYCLOAK_ADMIN_PASSWORD` key in
-the `m8flow-iam` secret if you need to log in as `user-admin`.
-
-The realm import worked here **without** a real ALB/hostname in place
-(`hostnameStrict: false` lets Keycloak resolve dynamically from request
-headers) — the earlier assumption that ALB had to exist first for realm
-import to produce a working configuration turned out to be overly
-cautious. Revisit OAuth redirect URIs once the ALB and frontend exist, but
-don't block installing Keycloak on having them first.
-
 ### frontend + shared ALB
 
-Confirmed healthy as of 2026-07-27 — **all 7 "required" components on the
-team's tracking sheet are now deployed and healthy.** Frontend and backend
-share one real, provisioned AWS ALB with path-based routing, verified with
-actual HTTP traffic through the ALB itself (not just in-cluster Service
-traffic): frontend serves its `index.html` on `/`, backend answers
-`{"ok":true,...}` on `/api/v1.0/status`, same hostname, same ALB.
-
-No real domain/Route53 zone exists for this cluster yet, so this uses a
-placeholder hostname (`m8flow-demo.internal`) that only resolves via an
-explicit `Host` header or `curl --resolve` — there is nothing to fix here,
-just be aware you can't type the hostname into a browser directly without
-either setting up real DNS or editing your local hosts file to point it at
-the ALB's IP.
+**Install last** — frontend's ALB rule (`group.order: "100"`) must sort
+after backend's (`"10"`) and iam's (`"20"`) more-specific paths, or its
+catch-all `/*` rule wins first and silently serves the frontend app for
+requests meant for the API/Keycloak (§6, §9 — "returns a clean 200 but
+it's the wrong app").
 
 ```bash
-NATS_USER=... NATS_PASS=... ENCRYPTION_KEY=... SESSION_KEY=...   # same as backend, see §4/§5
-
+helm dependency build charts/m8flow-frontend
 helm install m8flow-frontend charts/m8flow-frontend -n demo \
   --set ingress.ingressClassName=alb \
-  --set ingress.hostname=m8flow-demo.internal \
+  --set ingress.hostname="$DOMAIN" \
   --set-string ingress.annotations."alb\.ingress\.kubernetes\.io/scheme"=internet-facing \
   --set-string ingress.annotations."alb\.ingress\.kubernetes\.io/target-type"=ip \
-  --set-string ingress.annotations."alb\.ingress\.kubernetes\.io/group\.name"=m8flow-demo \
-  --set backendBaseUrl=/api/v1.0
-
-helm upgrade m8flow-backend charts/m8flow-backend -n demo --reuse-values \
-  --set ingress.ingressClassName=alb \
-  --set ingress.hostname=m8flow-demo.internal \
-  --set-string ingress.annotations."alb\.ingress\.kubernetes\.io/scheme"=internet-facing \
-  --set-string ingress.annotations."alb\.ingress\.kubernetes\.io/target-type"=ip \
-  --set-string ingress.annotations."alb\.ingress\.kubernetes\.io/group\.name"=m8flow-demo
+  --set-string ingress.annotations."alb\.ingress\.kubernetes\.io/certificate-arn"="$CERT_ARN" \
+  --set-string ingress.annotations."alb\.ingress\.kubernetes\.io/ssl-redirect"="443" \
+  --set-string ingress.annotations."alb\.ingress\.kubernetes\.io/listen-ports"='[{"HTTP":80},{"HTTPS":443}]' \
+  --set-string ingress.annotations."alb\.ingress\.kubernetes\.io/group\.name"="$ALB_GROUP" \
+  --set-string ingress.annotations."alb\.ingress\.kubernetes\.io/group\.order"="100"
 ```
 
-`backendBaseUrl=/api/v1.0` is deliberately a **relative** path, not an
-absolute URL — the chart's own default
-(`https://qa.m8flow.ai/api/v1.0`) is a real external domain left over from
-the old ECS deployment, not something that resolves to this cluster.
-Since frontend and backend share one ALB, a relative path resolves against
-whatever origin the browser actually used to reach the frontend, avoiding
-any hardcoded-domain/CORS issue entirely — works regardless of what real
-hostname eventually replaces the placeholder above.
+`backendBaseUrl` doesn't need setting — it now correctly defaults to the
+relative path `/api/v1.0` (§6; the chart's old default was a hardcoded
+`https://qa.m8flow.ai/api/v1.0`, the old ECS environment's domain).
+Deliberately relative, not absolute: since frontend and backend share one
+ALB, a relative path resolves against whatever origin the browser actually
+used to reach the frontend, avoiding any hardcoded-domain/CORS issue and
+working on any domain with zero configuration.
 
-**On Git Bash / MSYS on Windows**: `--set backendBaseUrl=/api/v1.0` is
-exactly the kind of value MSYS silently rewrites into a Windows path (see
-§9) — prefix with `MSYS_NO_PATHCONV=1` or you'll get
-`C:/Program Files/Git/api/v1.0` baked into the frontend's rendered HTML
-with no error to indicate anything went wrong.
-
-Two real bugs found deploying this (full detail in §6): every chart's
-`ingress.yaml` called a `common` library helper
-(`common.ingress.supportsIngressClassname`) that was never actually
-defined in the published chart — invisible until now because
-`ingressClassName` defaulted to empty everywhere, short-circuiting the
-call. And backend's default `ingress.path: "/api"` (no wildcard) only
-matches the *exact* path `/api` on an AWS ALB, not `/api/anything` — every
-real API call silently fell through to frontend's catch-all rule and got
-served `index.html` instead of a 404, which is what actually caught this
-(a JSON API returning an HTML page is a much louder signal than a normal
-error would have been).
+Verify with real HTTP traffic through the ALB, not just in-cluster Service
+calls: `https://$DOMAIN/` should serve the frontend, `https://$DOMAIN/api/v1.0/status`
+should answer `{"ok":true,...}`, `https://$DOMAIN/admin/` should reach
+Keycloak's admin console (§12).
 
 ### mcp-server-service
 
@@ -472,9 +682,10 @@ and replacing everything connector-proxy-specific.
 ```bash
 helm dependency update charts/m8flow-mcp-server-service
 helm install m8flow-mcp-server-service charts/m8flow-mcp-server-service -n demo \
-  --set mcp.m8flowApiUrl="http://m8flow-backend:8000" \
-  --set-file mcp.keycloak.clientSecret=<path-to-file-with-same-secret-as-backend>
+  --set mcp.keycloak.clientSecret="$OIDC_CLIENT_SECRET"
 ```
+
+`mcp.m8flowApiUrl` already defaults to the correct `http://m8flow-backend:8000`.
 
 `mcp.keycloak.clientSecret` **must match Keycloak's actual configured
 secret for the `m8flow-backend` client** (this MCP server authenticates
@@ -517,26 +728,20 @@ reachable):
 
 ### celery-flower
 
-Confirmed healthy as of 2026-07-27 — connected to `redis://m8flow-redis:6379/0`,
-sees all registered celery tasks (`Broker: redis://m8flow-redis:6379/0` /
-`Connected to redis://...` in its logs). Same shared-secret treatment as
-celery-worker:
+Confirmed healthy — connected to `redis://m8flow-redis:6379/0`, sees all
+registered celery tasks. Same shared-secret treatment as celery-worker
+(`m8flowIam.adminPassword` auto-detects, §4a):
 
 ```bash
 helm dependency update charts/m8flow-celery-flower
 helm install m8flow-celery-flower charts/m8flow-celery-flower -n demo \
-  --set-file database.uri=<path-to-file-with-same-db-uri-as-backend> \
-  --set-file backend.encryptionKey=<path-to-file-with-same-key-as-backend> \
-  --set-file flask.sessionSecretKey=<path-to-file-with-same-key-as-backend>
+  --set database.uri="postgresql://postgres:${RDS_PW_ENC}@m8flow-postgres.ccizdidwz3tj.ca-central-1.rds.amazonaws.com:5432/m8flow" \
+  --set backend.encryptionKey="$ENCRYPTION_KEY" \
+  --set flask.sessionSecretKey="$SESSION_KEY"
 ```
 
-Found the same class of bug as celery-worker's redis hostname issue, just
-three fields this time: `m8flowIam.url`/`hostname` pointed at
-`keycloak:8080` (should be `m8flow-iam:6842`), `redis.host` was `redis`
-(a *separate* field from `celery.brokerUrl`/`resultBackend`, which someone
-had already fixed to the right hostname — just not this one), and
-`minio.endpoint` was `http://minio:9000`. All three fixed to the real
-`m8flow-*` service names.
+`redis.host`, `minio.endpoint`, and `m8flowIam.url`/`hostname` all have
+correct working defaults now.
 
 Not exposed externally (no ingress wired for it, and its own
 `flower.basicAuth` defaults to empty — worth setting a real value before
@@ -545,52 +750,45 @@ internals with no auth by default).
 
 ### notification-worker
 
-Confirmed healthy as of 2026-07-27 — connected to NATS, subscribed to
+Confirmed healthy — connected to NATS, subscribed to
 `m8flow.notifications.>`, logs `Notification worker loop started` /
 `Sweep loop started (every 60s)`, stable past its first sweep cycle.
 **Not a separate service** — reuses the `m8flow-backend` image, just runs
 `notification_worker.py` instead of `consumer.py`. Chart was built by
-cloning `charts/m8flow-nats-consumer` and fixing what was
-worker-specific (full detail in the commit message, short version below).
+cloning `charts/m8flow-nats-consumer` and fixing what was worker-specific.
 
 ```bash
 helm dependency update charts/m8flow-notification-worker
 helm install m8flow-notification-worker charts/m8flow-notification-worker -n demo \
-  --set-file backend.databaseUri=<path-to-file-with-same-db-uri-as-backend> \
-  --set-file backend.encryptionKey=<path-to-file-with-same-key-as-backend> \
-  --set-file flask.sessionSecretKey=<path-to-file-with-same-key-as-backend> \
-  --set-file nats.url=<path-to-file-with-credentialed-nats-url> \
-  --set redis.host="m8flow-redis" \
-  --set backend.swUpgradeDb=true \
-  --set backend.m8flowUpgradeDb=true \
-  --set processModels.persistence.enabled=false \
-  --set templates.persistence.enabled=false
+  --set backend.databaseUri="postgresql://postgres:${RDS_PW_ENC}@m8flow-postgres.ccizdidwz3tj.ca-central-1.rds.amazonaws.com:5432/m8flow" \
+  --set backend.encryptionKey="$ENCRYPTION_KEY" \
+  --set flask.sessionSecretKey="$SESSION_KEY" \
+  --set nats.url="nats://${NATS_USER}:${NATS_PASS}@m8flow-nats:4222" \
+  --set spiffworkflow.authConfigs.zero.clientSecret="$OIDC_CLIENT_SECRET"
 ```
 
-Two real, worker-specific findings:
+`redis.host`, `backend.swUpgradeDb`/`m8flowUpgradeDb` (`true` by default
+now), and `processModels.persistence.enabled`/`templates.persistence.enabled`
+all have correct working defaults.
 
-- **`notification_worker.py` doesn't exist in any `m8flow-backend` image
-  tag older than `1.0.6-rc`** — checked `1.0.1-rc` through `1.0.5-rc`
-  directly by inspecting each image's filesystem
-  (`kubectl run ... --image=... --command -- sleep 60`, then `kubectl
-  exec ... ls /app/m8flow-nats-consumer/`). Every other backend-family
-  component in this environment runs an older tag (`1.0.1-rc`–`1.0.3-rc`)
-  where the file genuinely doesn't exist — this isn't a chart config
-  issue, don't go looking for one if you hit `python: can't open file
-  ...notification_worker.py` on an older tag.
-- **That newer image's code expects a `m8flow_external_form_requests`
-  table that doesn't exist on this RDS instance** — backend's older image
-  never ran the migration that creates it. Fixed by setting
-  `backend.swUpgradeDb`/`backend.m8flowUpgradeDb` to `true` for this
-  component specifically (both default to `false`, inherited from
-  nats-consumer, which relies on backend having already migrated) so it
-  runs its own Alembic pass on startup. Alembic migrations are
-  version-tracked in the database itself, so having more than one
-  component attempt them is safe — each one just sees "nothing new to
-  apply" once the first one succeeds.
-- Same known `volumeClaimTemplates`-on-a-Deployment bug as
-  nats-consumer (§6) — inherited by the clone, worked around the same
-  way (`persistence.enabled=false` on `processModels`/`templates`).
+Two real, worker-specific findings from originally standing this component
+up (both fixed, kept for context):
+
+- **`notification_worker.py` doesn't exist in `m8flow-backend` image tags
+  older than `1.0.6-rc`** — checked `1.0.1-rc` through `1.0.5-rc` directly
+  by inspecting each image's filesystem (`kubectl run ... --image=... --
+  command -- sleep 60`, then `kubectl exec ... ls /app/m8flow-nats-consumer/`).
+  No longer a live concern — every backend-family chart now defaults to
+  `1.0.6-rc` (§6, the Alembic version-skew fix), but if you ever pin an
+  older tag on just this one component, this is why it'll fail.
+- **That image's code expects a `m8flow_external_form_requests` table** —
+  needs its own Alembic pass to create it if the DB doesn't have it yet.
+  `backend.swUpgradeDb`/`backend.m8flowUpgradeDb` now default to `true` on
+  this chart specifically (unlike nats-consumer's `false`, which relies on
+  backend having already migrated) so it always runs its own migration
+  check on startup. Alembic migrations are version-tracked in the database
+  itself, so having more than one component attempt them is safe — each
+  one just sees "nothing new to apply" once the first one succeeds.
 
 ---
 
@@ -625,6 +823,18 @@ above looks unnecessary, it's explained here.
 | Every chart with an `ingress.yaml` (10 charts) | `{{- if and .Values.ingress.ingressClassName (eq "true" (include "common.ingress.supportsIngressClassname" .)) }}` — the `common` library chart (pulled from `oci://registry-1.docker.io/m8flow/common`, v1.0.0) never actually defines `common.ingress.supportsIngressClassname`. Invisible in every chart until now because `ingress.ingressClassName` defaulted to `""` everywhere; Go template's `and` short-circuits on the first falsy operand, so the broken `include` was never actually evaluated. The moment you set a real `ingressClassName` (required for the AWS ALB controller to pick up an Ingress at all), this breaks. | Simplified to `{{- if .Values.ingress.ingressClassName }}` — this cluster has no old-Kubernetes-version case to fall back for, so the version check the helper existed for was never needed here. |
 | `m8flow-backend` | Default `ingress.path: "/api"` with `pathType: ImplementationSpecific` produces a literal ALB rule path pattern with no implicit wildcard (unlike `pathType: Prefix`, which AWS's ALB controller does auto-wildcard). The rule matched only the exact path `/api`, so every real API call fell through to the next rule and got served whatever chart shares the ALB's catch-all `/*` rule instead — no error, no 404, just the wrong response. | Changed default to `path: "/api/*"`. |
 | `m8flow-iam` | The custom Keycloak entrypoint (`docker/keycloak-entrypoint.sh` in the `m8flow` repo) creates a permanent `super-admin` account in the master realm, falling back to the **literal string `super-admin` for both username and password** if `KEYCLOAK_SUPER_ADMIN_USER`/`_PASSWORD` aren't set — and this chart never set them, so that's exactly what was live after every install. Found by reading the entrypoint script directly, not from any runtime error/warning. | Added `auth.superAdminUser`/`auth.superAdminPassword` values, wired into `secrets.yaml` with the same auto-generate-and-preserve pattern as the rest of this chart's secrets (`common.secrets.passwords.manage`, 16 chars, `failOnNew: false` so it can be added to an already-existing Secret), and into the StatefulSet's `env`. Applied live and confirmed via the entrypoint's own `Set password for super-admin.` log line — retrieve the new credentials per §12. |
+| `m8flow-backend`, `-nats-consumer`, `-celery-worker`, `-celery-flower`, `-notification-worker` | These five charts' `image.tag` defaults had drifted to five *different* values (`1.0.1-rc` through `1.0.6-rc`) over the course of authoring them at different times. All five share one database and one Alembic migration chain. Whichever one happens to run migrations most recently determines the DB's actual schema version — so the moment `m8flow-backend` restarted after `m8flow-notification-worker` (on the newer `1.0.6-rc`) had already advanced the migration history, backend's own (older `1.0.3-rc`) migration scripts couldn't find the revision the DB was now at, and it crash-looped on `Can't locate revision identified by '<rev>'`. Confirmed by comparing `migrations/versions/` directory contents between the two image tags directly (`kubectl run ... --image=...:1.0.3-rc` vs `:1.0.6-rc`, `ls migrations/versions`) — `1.0.6-rc` had 6 extra migration files `1.0.3-rc` didn't. | Standardized all five charts' `image.tag` default on `1.0.6-rc` (the newest, with the full migration chain and the file `notification_worker.py` needs). **Lesson for future image bumps:** these five charts' `image.tag` must always move together — never bump one without the others when they share a database. |
+| `m8flow-iam` | `hostnameStrict: false` (the chart's old default) tells Keycloak to dynamically resolve its own advertised hostname *and port* from each incoming request instead of trusting a fixed `KC_HOSTNAME`. The ALB doesn't send an `X-Forwarded-Port` header, so Keycloak fell back to advertising its own internal container port (`6842`) in every OIDC issuer/redirect/auth URL it handed back to the browser — `https://demo.m8flow.ai:6842/realms/...`, a port the ALB doesn't listen on and the browser can't reach. Separately, `KC_HOSTNAME` was set to a *bare hostname* (`demo.m8flow.ai`, no scheme), which — combined with the legacy `KC_PROXY: edge` option — put Keycloak into a deprecated "hostname v1" compatibility mode (visible as a `Hostname v1 options [proxy] are still in use` warning in the pod logs); even after fixing `hostnameStrict`, the discovery document (`/realms/m8flow/.well-known/openid-configuration`) still advertised `http://...:6842` until `KC_HOSTNAME` was also changed to a *full URL*. | `hostnameStrict: true` (default), and `templates/configmap.yaml` now builds `KC_HOSTNAME` as `https://<ingress.hostname>` (a full URL, not a bare hostname) — this switches Keycloak to its v2 hostname provider, which always advertises exactly this URL for every context with no per-request inference at all. Verified via `curl http://m8flow-iam:6842/realms/m8flow/.well-known/openid-configuration` from an in-cluster pod, confirming `issuer`/`authorization_endpoint`/etc. all read `https://demo.m8flow.ai/...` with no port. |
+| `m8flow-backend`, `m8flow-celery-flower` (both run an nginx sidecar in front of the app) | `templates/proxy-config.yaml`'s nginx config had `proxy_set_header X-Forwarded-Proto $scheme;` — `$scheme` is nginx's own **local** connection scheme, always plain `http` here (ALB-to-pod traffic inside the cluster isn't TLS; only the ALB's client-facing listener is). This unconditionally *overwrote* the ALB's own correct `X-Forwarded-Proto: https` header with `http` before it ever reached the Flask app. Flask/Werkzeug's proxy-aware URL building (`preferredUrlScheme`/ProxyFix) then constructed every absolute URL — including the OAuth `redirect_uri` — as `http://demo.m8flow.ai:443/...`: wrong scheme, plus a stray `:443` (443 isn't the default port for `http`, so Werkzeug included it explicitly once it had the wrong scheme). Confirmed via the nginx sidecar's own access/error logs (`kubectl logs ... -c nginx`) showing the malformed upstream request, cross-referenced against the app container's debug log line `Redirect URL requested of open ID provider is 'http://demo.m8flow.ai:443/...'`. | Changed to `proxy_set_header X-Forwarded-Proto $http_x_forwarded_proto;` in both charts — preserves whatever the ALB actually sent instead of clobbering it with the sidecar's own local scheme. |
+| `m8flow-iam` | `ingress.path` default was a bare `"/"` (from an earlier, incorrectly-`tpl`'d `httpRelativePath` expression) instead of `"/realms/*"`, and `ingress.extraPaths` (`/admin/*`, `/resources/*`, `/robots.txt`) wasn't wired into the live Ingress object at all — despite both being *correct in the chart file* from an earlier fix pass. The live release never picked either up: every `helm upgrade m8flow-iam --reuse-values` in between reused the release's **previously resolved values snapshot from install time**, not the chart's current file defaults, so a values.yaml fix with no matching explicit `--set` on the next upgrade is silently a no-op. Net effect: the ALB provisioned *zero* rules for any Keycloak path, and every request to `/realms/*` (including the actual login page and the full OIDC discovery/auth/token flow) fell through to the frontend SPA's catch-all `/*` rule instead — returned HTTP 200, looked like a page, but was actually the wrong app entirely, which is what caused the apparent "redirect loop" (the SPA, landing on a URL its router didn't recognize, kept calling `/api/v1.0/login` again). Confirmed by comparing `kubectl get ingress m8flow-iam -o yaml` (showed `path: /`, no `extraPaths`) against `aws elbv2 describe-rules` on the real ALB listener (zero `/realms/*` rule existed at any priority). | No further chart change needed — the file was already correct. Fixed by re-running `helm upgrade` with the paths passed explicitly via `--set ingress.path=... --set-json ingress.extraPaths=...` instead of relying on `--reuse-values` to pick up the file's defaults. **This is the single most important operational lesson from this pass: `--reuse-values` never picks up new chart-file defaults for anything not already an explicit override on the release — always pass every value you intend to change explicitly, every time, or do a full `-f values.yaml` re-apply.** See the new callout in §5 and §9. |
+| `m8flow-iam` | `image.repository`/`image.tag` defaulted to a generic `m8flow/keycloak:26.3.3-debian-12-r0` (looks like a leftover Bitnami-chart-derived placeholder) — this image doesn't exist; the real image built for this environment is `m8flow/m8flow-keycloak`. A fresh install using chart defaults alone would fail to pull the image entirely. | Changed defaults to `m8flow/m8flow-keycloak:1.0.6-rc`. |
+| `m8flow-iam` | `httpEnabled` defaulted to `false`, but this chart's proxy default is `KC_PROXY: edge` (TLS terminates at the ALB; Keycloak itself only ever receives plain HTTP inside the cluster) — with HTTP disabled and no TLS configured on the pod itself, Keycloak has nothing to bind to and never becomes ready. | Changed default to `true`. |
+| `m8flow-backend`, `m8flow-nats-consumer`, `m8flow-notification-worker` | `minio.endpoint` defaulted to `http://minio:9000` (backend, nats-consumer) or `""` (notification-worker) — the actual MinIO chart in this repo installs as release/service name `m8flow-minio`, not `minio`. Similarly `redis.host` defaulted to `""` on nats-consumer/notification-worker (backend's own default was also `""`). None of these fail loudly — MinIO/Redis calls just silently never reach anything, since name resolution for a nonexistent or empty hostname fails per-request, not at startup. | Defaulted `minio.endpoint` to `http://m8flow-minio:9000` and `redis.host` to `m8flow-redis` everywhere — these are predictable, non-secret values given this repo's own standard chart/release naming, no reason to require them as manual overrides. |
+| `m8flow-frontend` | `backendBaseUrl` defaulted to the **old QA environment's absolute URL** (`https://qa.m8flow.ai/api/v1.0`) — a fresh install of this chart on any other domain would have the frontend silently call QA's backend instead of its own. (This does not touch or modify the `qa.m8flow.ai` DNS record itself, which remains untouched and in active use by the old ECS deployment — see §2/§12 — it was purely a stale hardcoded default value inside this chart.) | Changed to a relative path, `/api/v1.0` — correct for any domain, since frontend and backend are always served from the same origin via the shared ALB's path-based routing. |
+| `m8flow-nats-consumer` | `nats.subject`, `nats.streamName`, `nats.dedupTTL` all defaulted to `""` even though this deployment only ever uses one correct value for each (`m8flow.events.>`, `m8flow-events`, `86400`) — not secrets, not environment-specific, just never filled in. | Set as real defaults. |
+| `m8flow-backend` + `-nats-consumer`/`-celery-worker`/`-celery-flower`/`-notification-worker`/`-iam`/`-mcp-server-service` | The single biggest root cause of the login bug (see §2): `keycloak.url`/`hostname`, `backend.openIdServerUrl`/`openIdClientId`/`databaseUri`/`encryptionKey`, `spiffworkflow.backendUrl`/`authConfigs.*`, `publicBaseUrl`, `flask.sessionSecretKey`, `nats.url`, and the equivalent fields on every sibling chart all defaulted to empty strings with **no install-time enforcement**. A `helm install` with any of these left unset succeeds, deploys, and looks healthy (pods `Running`, readiness probes green) — it only fails later, at first real use, with an opaque runtime error nothing in the deploy output warned about. | Added Helm `required(...)` guards on every one of these fields, in `templates/configmap.yaml`/`secrets.yaml` across all affected charts. `helm install`/`upgrade` now fails immediately with a specific, actionable message (e.g. `execution error at (m8flow-backend/templates/secrets.yaml:14:31): backend.databaseUri is required (postgresql://user:pass@host:5432/dbname)`) instead of deploying broken. See §4a for the full list of what's now required, by chart. |
+| `m8flow-backend` + `-nats-consumer`/`-celery-worker`/`-celery-flower`/`-notification-worker` | `keycloak.adminUser`/`keycloak.adminPassword` (`m8flowIam.adminUser`/`adminPassword` on celery-worker/celery-flower) all defaulted to `""` and were never set on any of these five releases. These aren't the backend's own OIDC client credentials (`backend.openIdClientSecretKey`, already required) — they're Keycloak's **master-realm bootstrap admin** (`Admin`/auto-generated password on `m8flow-iam`), used by `keycloak_service.py`'s `get_master_admin_token()` for realm/tenant-provisioning calls against Keycloak's Admin API. Deploys and passes every health check with these empty; only fails the first time any user's login flow actually triggers realm/tenant creation, with `ValueError: KEYCLOAK_ADMIN_PASSWORD or M8FLOW_KEYCLOAK_ADMIN_PASSWORD must be set for realm creation.` | All five charts' `templates/secrets.yaml` now auto-detect this via Helm's `lookup` function against `m8flow-iam`'s own live Secret — no manual copying needed as long as `m8flow-iam` is installed first (see §4a). Falls back to a `required(...)` error (not a silent empty value) if it can't be resolved either way. |
+| `m8flow_tenant` seed data (not a chart bug — a data-alignment gap between Keycloak's realm-import and the seeded DB row) | The realm-import file baked into the `m8flow-keycloak` image creates a Keycloak **Organization** named `m8flow` with a **Keycloak-generated random UUID** as its `id` (different every fresh install). The app's login flow reads that UUID out of the JWT (`tenant_id_from_payload` in `tenant_identity_helpers.py`) and looks up a matching `m8flow_tenant` row by `id` OR `slug`. The DB migration that seeds the tenant (`d2b8f0d1a4c5_seed_m8flow_tenant.py`) gives it `id='m8flow'` (a fixed, human-readable string) — which never matches Keycloak's actual UUID on any install. First login after Keycloak issues a real token for a real user (not the bootstrap admin/master-realm path, which is tenant-exempt) fails with `401 invalid_tenant`. Confirmed by comparing `SELECT id FROM m8flow_tenant` against `kcadm.sh get organizations -r m8flow` from inside the `m8flow-iam` pod — the two never matched. | Not fixable in the chart's own config (the realm-import file is baked into the Docker image, out of this repo's reach — see §7), but now fully automated at the orchestration layer: `m8flow-backend` runs a `post-install,post-upgrade` Helm hook Job (`templates/tenant-sync-job.yaml`) that polls for both Keycloak's real organization id and the seeded tenant row, and reconciles them — idempotent, safe to run on every install/upgrade, no manual step. Full details and how to verify it in §4b. |
 
 ---
 
@@ -678,12 +888,26 @@ above looks unnecessary, it's explained here.
   (new IRSA role + Helm-installed EBS CSI driver, same pattern as the
   existing EFS CSI/LB Controller/Cluster Autoscaler roles), not something
   fixable here.
-- **`m8flow-mcp-server-service`, `m8flow-jira-mcp`, `m8flow-notification-worker`
-  have no Helm chart in this repo at all.** Confirmed via `ls charts/`. The
-  app source and Docker image (`docker.io/m8flow/mcp-server`) exist for the
-  first one; charts need to be authored from scratch, modeled on the
-  existing charts (probably closest to `m8flow-connector-proxy`'s shape —
-  standalone service, no special storage needs).
+- **`m8flow-jira-mcp` has no Helm chart, image, or source in this repo at
+  all.** Confirmed via `ls charts/`. `m8flow-mcp-server-service` and
+  `m8flow-notification-worker` both now have charts (authored and deployed
+  this session — see §5) and are excluded from this list.
+- **The seeded `m8flow` tenant's `id` never matches Keycloak's actual
+  generated Organization ID on a fresh install.** Fully worked around at
+  the orchestration layer now — see §4b for the automated Helm hook Job
+  and §6 for the full root cause — so this no longer blocks anyone. The
+  *real* fix is still on the app side, in one of two places, neither of
+  which is reachable from this repo: (a) the realm-import JSON baked into
+  the `m8flow-keycloak` image could pin a fixed Organization `id` matching
+  the seed migration's `'m8flow'` value (if Keycloak's org-import format
+  supports specifying one — needs checking against Keycloak 26's import
+  schema), or (b) the seed migration / a bootstrap step could read
+  Keycloak's actual generated org ID back via its Admin API and write it
+  into the tenant row instead of hardcoding `'m8flow'`. Either fix belongs
+  in the `m8flow` app repo, out of scope here — flag it to whoever owns
+  that repo. The chart-level workaround here is intentionally permanent,
+  not a stopgap to remove once the app fixes this — it costs nothing on an
+  already-synced install (single no-op DB read every upgrade).
 
 ---
 
@@ -811,6 +1035,86 @@ fix, or on a fork/copy of one of these charts, check the `extraEnvVars`
 include's `nindent` value against the indentation of the other static
 `env:` entries in the same template — they must match.
 
+**`m8flow-backend` (or any of its four siblings) crash-loops right after a
+restart with `Can't locate revision identified by '<revision-id>'` in the
+"Running M8Flow migrations" step** — Alembic version skew between the
+backend-family charts (§6). Check `kubectl get deploy -n demo -o
+jsonpath='{range .items[*]}{.metadata.name}{"\t"}{.spec.template.spec.containers[0].image}{"\n"}{end}'`
+across `m8flow-backend`, `-nats-consumer`, `-celery-worker`,
+`-celery-flower`, `-notification-worker` — if `image.tag` differs across
+any of them, that's the bug; align them all on the same tag (the newest
+one) and restart backend last, since it's the one whose migration check
+actually runs on every startup.
+
+**Login redirects to `https://<domain>:6842/...` and the browser can't
+connect** — Keycloak's `hostnameStrict`/`KC_HOSTNAME` scheme bug (§6).
+Confirm with `curl http://m8flow-iam:6842/realms/m8flow/.well-known/openid-configuration`
+from an in-cluster pod (`kubectl run ... --image=curlimages/curl -- sleep
+300`, then `kubectl exec`) — if `issuer`/`authorization_endpoint` show a
+`:6842` port or a `http://` (not `https://`) scheme, `hostnameStrict` isn't
+`true` or `KC_HOSTNAME` isn't a full URL. Fixing either requires a
+StatefulSet restart (`kubectl rollout restart statefulset/m8flow-iam -n
+demo`) — a plain `helm upgrade` alone updates the ConfigMap but Keycloak
+only reads its env at container start.
+
+**OAuth `redirect_uri` shows up as `http://<domain>:443/...`** (wrong
+scheme, and a stray port that doesn't belong to that scheme) — the nginx
+sidecar's `X-Forwarded-Proto` bug (§6), on `m8flow-backend` or
+`m8flow-celery-flower` specifically (the two charts with an nginx sidecar
+in front of the app). Check `kubectl logs <pod> -c nginx` for the sidecar's
+own access log line and compare the `upstream:` URL it's proxying to
+against what the app container logs as the "Redirect URL requested of open
+ID provider" — if nginx's `proxy_set_header X-Forwarded-Proto` line reads
+`$scheme` instead of `$http_x_forwarded_proto`, that's the bug.
+
+**A request behind the shared ALB returns a clean HTTP 200 with what looks
+like a real page, but it's the wrong app entirely** (e.g. Keycloak's login
+URL returns the frontend's `index.html`, identifiable by the same JS/CSS
+asset filenames the frontend serves at `/`) — an ALB routing-priority gap,
+not an application bug. A 200 response proves nothing about *which* target
+group answered. Confirm with `aws elbv2 describe-rules --listener-arn
+<arn> --query "Rules[].{Priority:Priority,AllConditions:Conditions[].Values,Target:Actions[0].TargetGroupArn}"`
+against the real ALB (find it via `aws route53 list-resource-record-sets
+--hosted-zone-id Z1034023JNSNU37GIDOT --query
+"ResourceRecordSets[?Name=='<your-domain>.']"` to get the exact ALB DNS
+name, then `aws elbv2 describe-load-balancers` to get its ARN) — if the
+path you expect to see isn't in the rule list at all, the Ingress object
+never actually got the value you think it has. `kubectl get ingress
+<name> -o yaml` shows the *live* rendered paths; if they don't match the
+chart file, see the `--reuse-values` entry above — this is almost always
+the same root cause.
+
+**Login through Keycloak succeeds, then the app returns `401 invalid_tenant`
+with a UUID in the message** — the seeded tenant/Keycloak Organization ID
+mismatch (§4b/§6/§7), which `m8flow-backend`'s `tenant-sync` hook Job
+should have already reconciled automatically. First check whether it ran
+and what it found: `kubectl logs -n demo job/m8flow-backend-tenant-sync`
+(if the Job's already been cleaned up by its `hook-succeeded` policy and
+you need to see it again, `helm upgrade m8flow-backend charts/m8flow-backend
+-n demo --reuse-values` re-triggers it). If its log says it's still waiting
+on a precondition (Keycloak unreachable, table not created yet), it'll
+self-heal on the next upgrade. If `tenantSync.enabled` was set to `false`,
+or the Job's logs show it actually ran and matched but you're still seeing
+the error, compare `SELECT id FROM m8flow_tenant` against `kcadm.sh get
+organizations -r m8flow` directly (commands in §4b) to confirm whether
+they're actually still out of sync.
+
+**Login succeeds but a later action returns `500` /
+`ValueError: KEYCLOAK_ADMIN_PASSWORD or M8FLOW_KEYCLOAK_ADMIN_PASSWORD must
+be set for realm creation.`** — `keycloak.adminUser`/`adminPassword` (or
+`m8flowIam.adminUser`/`adminPassword` on celery-worker/celery-flower)
+couldn't be resolved on whichever backend-family release actually handled
+the request. As of this pass this should auto-resolve via `lookup` against
+`m8flow-iam`'s Secret (§4a) as long as `m8flow-iam` is installed in the
+same namespace under release name `m8flow-iam` — if you're still hitting
+this, either that assumption doesn't hold in your environment (different
+namespace/release name — set the value explicitly instead) or the pod is
+running an older image predating this fix. This is Keycloak's master-realm
+bootstrap admin, not the OIDC client secret. After fixing, `kubectl rollout
+restart` (these charts have no checksum-based auto-restart on Secret
+changes — a plain `helm upgrade` updates the Secret object but not the
+already-running pod's env).
+
 ---
 
 ## 10. Day-2 operations
@@ -842,43 +1146,61 @@ before your next install/upgrade.
 
 ## 11. Roadmap — what's actually left
 
-**All 7 "required" components are deployed and healthy as of 2026-07-27**
-(backend, connector-proxy, celery-worker, frontend, iam/Keycloak, minio,
-nats-consumer) — see §2 and §13 for current state and honest gaps. What's
-left, roughly in priority order:
+**Every component is deployed and healthy, and a real user has logged in
+successfully end to end through the real domain.** See §2 and §13 for
+current state and honest gaps. What's left, roughly in priority order:
 
 1. **Give secrets (§4) a durable home** (AWS Secrets Manager, same pattern
    already used for the RDS password) instead of ad hoc generation held
    only in local scratchpads and live K8s Secrets. See §13 — this is the
-   single biggest risk in the current setup.
+   single biggest risk in the current setup. Note this is now *less*
+   urgent than it was: the two credentials that used to require manual
+   copy-pasting between charts (Keycloak's bootstrap admin, and the
+   seeded-tenant sync) are both auto-resolved/auto-run now (§4a/§4b) — this
+   item is about durable *storage* of secrets, not eliminating manual
+   *propagation* of them, which is now handled in code.
 2. ~~Add TLS to the ALB~~ / ~~decide on a real domain + Route53 record~~ —
-   **done 2026-07-27**. `demo.m8flow.ai` is live, ACM-issued cert, HTTP
-   redirects to HTTPS, Keycloak's OAuth redirect URIs updated to match.
-   `qa.m8flow.ai` (the old ECS deployment, different region) was left
-   completely untouched. See §12 for the full setup and §13 for the
-   updated assessment.
-3. ~~Deploy `celery-flower`~~ — done, confirmed healthy 2026-07-27 (§5/§6).
+   **done**. `demo.m8flow.ai` is live, ACM-issued cert, HTTP redirects to
+   HTTPS, Keycloak's OAuth redirect URIs updated to match. `qa.m8flow.ai`
+   (the old ECS deployment, different region) was left completely
+   untouched. See §12 for the full setup and §13 for the updated
+   assessment.
+3. ~~Deploy `celery-flower`~~ — done, confirmed healthy (§5/§6).
 4. ~~Author a chart for `notification-worker`~~ — done, confirmed healthy
-   2026-07-27 (§5/§6/§7). Turned out to just be another entrypoint into
-   the same `m8flow-backend` image, not a separate service.
+   (§5/§6/§7). Turned out to just be another entrypoint into the same
+   `m8flow-backend` image, not a separate service.
 5. ~~Author a Helm chart for `mcp-server-service`~~ — done, confirmed
-   healthy 2026-07-27 (§5/§6), `GET /health` returns 200. Not exposed
-   externally yet (no ingress wired) — see §5 for what that needs.
-   `jira-mcp` has **no image or source at all** yet — nothing to deploy,
-   revisit once it exists.
-6. Re-enable MinIO's disabled sync jobs (`fetchUpstream`,
+   healthy (§5/§6), `GET /health` returns 200. Not exposed externally yet
+   (no ingress wired) — see §5 for what that needs. `jira-mcp` has **no
+   image or source at all** yet — nothing to deploy, revisit once it
+   exists.
+6. ~~Codify every manual `helm`/`kubectl`/`aws` fix into chart code~~ —
+   done, this pass. Every chart-default bug found across two passes is now
+   the actual default (§6); every genuinely-required secret/URL fails
+   `helm install` fast instead of deploying broken (§4a); the two
+   remaining cross-component manual steps (Keycloak admin credential
+   handoff, tenant/Organization ID sync) are both automated in-chart now
+   (§4a/§4b). A fresh `helm install` of every chart in this repo, in the
+   order §5 lists, should reach a working, logged-in-capable state without
+   hitting any of the issues either pass found — see §2's honest caveat on
+   what "flawless" does and doesn't cover here.
+7. Re-enable MinIO's disabled sync jobs (`fetchUpstream`,
    `processModelsSync`, `templateSync`, `smtpAttachments`,
    `slackAttachments`) once real source config (rclone remotes, etc.)
    exists for them.
-7. Decide whether NATS needs real persistence (currently `emptyDir` via
+8. Decide whether NATS needs real persistence (currently `emptyDir` via
    `persistence.enabled=false`) — if message durability across restarts
    matters, that's a structural change (StatefulSet), not a flag flip.
-8. Scale beyond `replicaCount: 1` and enable HPA once there's real load to
+9. Scale beyond `replicaCount: 1` and enable HPA once there's real load to
    justify it — see §13 for exactly what's single-replica right now.
-9. NetworkPolicies / namespace isolation, monitoring/alerting, and
+10. NetworkPolicies / namespace isolation, monitoring/alerting, and
    tightening the EKS public endpoint CIDR are `m8flow-deployment`'s
    follow-ups, not this repo's — see that repo's own docs and §13 below.
-10. Add a WAF or IP allowlist on the ALB now that `demo.m8flow.ai` is a
+   **Not verified this session — this repo's Terraform hasn't been audited
+   for the same "does a fresh clone install without manual fixes" property
+   that `m8flow-charts` has now been through twice.** Don't assume it's
+   equally flawless without checking.
+11. Add a WAF or IP allowlist on the ALB now that `demo.m8flow.ai` is a
    real, memorable hostname rather than an unguessable ALB DNS name.
 
 ---
@@ -890,10 +1212,27 @@ Route53 record, TLS is real (ACM-issued cert, HTTP redirects to HTTPS),
 and Keycloak's OAuth redirect URIs point at the real domain. No more
 placeholder hostname, no more `curl --resolve` needed.
 
-**Frontend (the UI)**: `https://demo.m8flow.ai/`
+**Frontend (the UI)**: `https://demo.m8flow.ai/` — verified end to end in a
+real browser: lands on the app shell, redirects into Keycloak's actual
+single-page username/password login form (not a broken redirect, not the
+wrong app — see §6 for the 4-bug chain that used to break this), and login
+completes successfully.
 
 **Backend API**: `https://demo.m8flow.ai/api/v1.0/status` (health check)
 — same ALB, same domain, path-based routing.
+
+**Keycloak admin console**: `https://demo.m8flow.ai/admin/` (redirects to
+`/admin/master/console/`) — log in with the master-realm bootstrap admin
+(`kubectl get secret m8flow-iam -n demo -o jsonpath='{.data.KEYCLOAK_ADMIN}'
+| base64 -d` for the username, `...KEYCLOAK_ADMIN_PASSWORD...` for the
+password). **Not** `/auth/` — that's a pre-17 Keycloak convention (the old
+"WildFly distribution" served everything under `/auth`). Keycloak 26 (the
+"Quarkus distribution", what this chart runs) has no `/auth` prefix at all.
+`https://demo.m8flow.ai/auth/` on this domain actually resolves to the
+**frontend app** (falls through to its catch-all `/*` ALB rule, since
+`/auth` isn't one of Keycloak's ingress paths) — it returns a normal-looking
+200, which is what makes this easy to miss; compare the JS bundle filename
+in the page source against `/` to confirm.
 
 `http://demo.m8flow.ai/` redirects to HTTPS automatically
 (`alb.ingress.kubernetes.io/ssl-redirect: "443"`).

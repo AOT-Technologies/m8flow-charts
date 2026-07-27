@@ -549,7 +549,13 @@ autoscaling:
           periodSeconds: 300
 appRoutingStrategy: "path_based"
 
-backendBaseUrl: "https://qa.m8flow.ai/api/v1.0"
+# Relative path, not an absolute URL: frontend and backend are served from
+# the SAME domain via the shared ALB's path-based routing (/api/* -> backend,
+# /* -> frontend), so this works for any domain with no per-environment
+# override needed. The previous default hardcoded the old QA ECS
+# environment's domain (https://qa.m8flow.ai/...), so a fresh install here
+# would silently call QA's backend instead of its own, unless overridden.
+backendBaseUrl: "/api/v1.0"
 
 multiTenantOn: "true"
 

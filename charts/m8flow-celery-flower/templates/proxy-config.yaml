@@ -23,7 +23,12 @@ data:
           proxy_set_header Host $http_host;
           proxy_set_header X-Real-IP $remote_addr;
           proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-          proxy_set_header X-Forwarded-Proto $scheme;
+          # See the identical fix + explanation in m8flow-backend's
+          # proxy-config.yaml: $scheme is this sidecar's own local (plain
+          # HTTP) connection scheme, not the ALB's original client-facing
+          # scheme - overwriting X-Forwarded-Proto with it breaks any
+          # proxy-aware absolute-URL building downstream.
+          proxy_set_header X-Forwarded-Proto $http_x_forwarded_proto;
           proxy_set_header SCRIPT_NAME /docapi;
           proxy_pass http://localhost:{{ .Values.containerPorts.http }};
         }
