@@ -797,6 +797,13 @@ externalDatabase:
 
 keycloakRealm: "m8flow"
 
+# Read by the custom entrypoint to set OAuth/logout redirect URIs - see
+# templates/configmap.yaml for detail. Set both to the real public URL
+# frontend/backend are actually reached at once one exists (e.g.
+# https://demo.m8flow.ai for both, since they share one ALB/domain here).
+m8flowBackendUrl: ""
+m8flowBackendUrlForFrontend: ""
+
 redis:
   host: ""
 

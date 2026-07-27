@@ -28,3 +28,13 @@ data:
   KEYCLOAK_REALM: {{ .Values.keycloakRealm | quote }}
   REDIS_HOST: {{ .Values.redis.host | quote }}
 
+  # Read by the custom entrypoint (docker/keycloak-entrypoint.sh in the
+  # m8flow repo) to set OAuth/logout redirect URIs - BACKEND_PUBLIC_URL
+  # becomes "{url}/*" for the backend client, FRONTEND_PUBLIC_URL becomes
+  # "{url}/*" for the frontend logout redirect. Both empty by default,
+  # which the script silently falls back to localhost for - only correct
+  # for local dev, silently wrong (but not erroring) once there's a real
+  # domain, unless you set these.
+  M8FLOW_BACKEND_URL: {{ .Values.m8flowBackendUrl | quote }}
+  M8FLOW_BACKEND_URL_FOR_FRONTEND: {{ .Values.m8flowBackendUrlForFrontend | quote }}
+
