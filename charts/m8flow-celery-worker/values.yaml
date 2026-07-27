@@ -181,7 +181,10 @@ automountServiceAccountToken: true
 ##   - name: FOO
 ##     value: "bar"
 ##
-extraEnvVars: []
+extraEnvVars:
+  # See charts/m8flow-backend/values.yaml for why this is needed.
+  - name: M8FLOW_BACKEND_USE_UV
+    value: "false"
 ## @param extraEnvVarsCM Name of existing ConfigMap containing extra env vars
 ##
 extraEnvVarsCM: ""
@@ -192,12 +195,10 @@ extraEnvVarsCM: ""
 ##       name: myconfigmap
 ##
 extraVolumes:
-  - name: process_models
-    persistentVolumeClaim:
-      claimName: ""
+  - name: process-models
+    emptyDir: {}
   - name: templates
-    persistentVolumeClaim:
-      claimName: ""
+    emptyDir: {}
 ## @param extraVolumeMounts Array to add extra mounts (normally used with extraVolumes, evaluated as a template)
 ## extraVolumeMounts:
 ##   - mountPath: /opt/bitnami/desired-path
@@ -205,7 +206,7 @@ extraVolumes:
 ##     readOnly: true
 ##
 extraVolumeMounts:
-  - name: process_models
+  - name: process-models
     mountPath: /app/data/process_models
     subPath: process_models
   - name: templates
@@ -534,10 +535,29 @@ allowMissingTenantContext: "false"
 
 m8flowBackgroundSchedulerCreateApp: "false"
 
+defaultTenantId: "default"
+
+sqlalchemyEcho: "false"
+
+wsgiPathPrefix: "/api"
+
+templatesStorageDir: "/app/templates"
+
+redis:
+  host: ""
+
+nats:
+  enabled: "true"
+  url: ""
+
 m8flowIam:
   url: "http://m8flow-iam:6842/"
   hostname: "http://m8flow-iam:6842/"
   adminUser: ""
+  adminPassword: ""
+
+minio:
+  endpoint: "http://m8flow-minio:9000"
 
 backend:
   env: production
@@ -548,6 +568,9 @@ backend:
 
   permissionsFileAbsolutePath: "/app/permissions.yml"
 
+  corsAllowOrigins: ""
+  urlForFrontend: ""
+
   openId:
     clientId: ""
     clientSecretKey: ""
@@ -555,10 +578,12 @@ backend:
     isAuthorityForUserGroups: "true"
 
 celery:
+  enabled: "true"
+  enableEvents: "true"
   runningInWorker: "false"
 
-  brokerUrl: "redis://redis:6379/0"
-  resultBackend: "redis://redis:6379/0"
+  brokerUrl: "redis://m8flow-redis:6379/0"
+  resultBackend: "redis://m8flow-redis:6379/0"
 
   autoscale:
     min: "2"

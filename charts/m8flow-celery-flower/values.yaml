@@ -179,7 +179,10 @@ automountServiceAccountToken: true
 ##   - name: FOO
 ##     value: "bar"
 ##
-extraEnvVars: []
+extraEnvVars:
+  # See charts/m8flow-backend/values.yaml for why this is needed.
+  - name: M8FLOW_BACKEND_USE_UV
+    value: "false"
 ## @param extraEnvVarsCM Name of existing ConfigMap containing extra env vars
 ##
 extraEnvVarsCM: ""
@@ -540,8 +543,8 @@ m8flowIam:
 
 celery:
   runningInWorker: "false"
-  brokerUrl: "redis://redis:6379/0"
-  resultBackend: "redis://redis:6379/0"
+  brokerUrl: "redis://m8flow-redis:6379/0"
+  resultBackend: "redis://m8flow-redis:6379/0"
 
   flower:
     basicAuth: ""

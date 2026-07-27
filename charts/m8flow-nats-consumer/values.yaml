@@ -186,7 +186,10 @@ automountServiceAccountToken: true
 ##   - name: FOO
 ##     value: "bar"
 ##
-extraEnvVars: []
+extraEnvVars:
+  # See charts/m8flow-backend/values.yaml for why this is needed.
+  - name: M8FLOW_BACKEND_USE_UV
+    value: "false"
 ## @param extraEnvVarsCM Name of existing ConfigMap containing extra env vars
 ##
 extraEnvVarsCM: ""

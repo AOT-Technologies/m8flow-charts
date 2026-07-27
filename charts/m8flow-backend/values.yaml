@@ -175,7 +175,15 @@ automountServiceAccountToken: true
 ##   - name: FOO
 ##     value: "bar"
 ##
-extraEnvVars: []
+extraEnvVars:
+  # Works around a cgroup v2 / private cgroup namespace detection bug in
+  # run_m8flow_backend.sh's is_running_in_container() (fixed at the source
+  # in the m8flow repo as of 2026-07-27, but harmless to keep set even once
+  # a rebuilt image includes that fix). Without this, the script can wrongly
+  # run a full `uv sync` on every container start, which is both slow and
+  # can fail outright on packages needing native build deps.
+  - name: M8FLOW_BACKEND_USE_UV
+    value: "false"
 ## @param extraEnvVarsCM Name of existing ConfigMap containing extra env vars
 ##
 extraEnvVarsCM: ""

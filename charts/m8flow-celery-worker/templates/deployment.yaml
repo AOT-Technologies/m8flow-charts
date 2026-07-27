@@ -207,13 +207,8 @@ spec:
               valueFrom:
                 secretKeyRef:
                   name: {{ include "common.names.fullname" . }}
-                  key: SPIFFWORKFLOW_BACKEND_AUTH_CONFIGS__1__internal_uri         
+                  key: SPIFFWORKFLOW_BACKEND_AUTH_CONFIGS__1__internal_uri
 
-            - name: M8FLOW_BACKEND_RUN_BACKGROUND_SCHEDULER_IN_CREATE_APP
-              valueFrom:
-                configMapKeyRef:
-                  name: {{ include "common.names.fullname" . }}
-                  key: M8FLOW_BACKEND_RUN_BACKGROUND_SCHEDULER_IN_CREATE_APP
             - name: M8FLOW_BACKEND_CELERY_BROKER_URL
               valueFrom:
                 configMapKeyRef:
@@ -271,9 +266,9 @@ spec:
                   name: {{ include "common.names.fullname" . }}
                   key: M8FLOW_NATS_ENABLED
             - name: M8FLOW_NATS_URL
-              valueFrom: 
-                configMapKeyRef:
-                  name: {{ include "common.names.fullname" . }}
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.existingSecret | default (include "common.names.fullname" .) }}
                   key: M8FLOW_NATS_URL
             - name: M8FLOW_SQLALCHEMY_ECHO
               valueFrom: 
@@ -319,7 +314,7 @@ spec:
                 name: {{ include "common.tplvalues.render" (dict "value" .Values.extraEnvVarsSecret "context" $) }}
             {{- end }}
           {{- end }}
-          {{- if .Values.containerPort.enabled }}
+          {{- if .Values.containerPorts.enabled }}
           ports:
           - name: http
             containerPort: {{ .Values.containerPorts.http }}

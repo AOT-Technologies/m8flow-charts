@@ -43,6 +43,24 @@ data:
 
   M8FLOW_BACKEND_PERMISSIONS_FILE_ABSOLUTE_PATH: {{ .Values.backend.permissionsFileAbsolutePath | quote }}
 
+  M8FLOW_BACKEND_CELERY_ENABLED: {{ .Values.celery.enabled | quote }}
+  M8FLOW_BACKEND_CELERY_ENABLE_EVENTS: {{ .Values.celery.enableEvents | quote }}
+
+  M8FLOW_BACKEND_CORS_ALLOW_ORIGINS: {{ .Values.backend.corsAllowOrigins | quote }}
+  M8FLOW_BACKEND_URL_FOR_FRONTEND: {{ .Values.backend.urlForFrontend | quote }}
+
+  M8FLOW_DEFAULT_TENANT_ID: {{ .Values.defaultTenantId | quote }}
+
+  M8FLOW_NATS_ENABLED: {{ .Values.nats.enabled | quote }}
+
+  M8FLOW_SQLALCHEMY_ECHO: {{ .Values.sqlalchemyEcho | quote }}
+
+  M8FLOW_TEMPLATES_STORAGE_DIR: {{ .Values.templatesStorageDir | quote }}
+
+  REDIS_HOST: {{ .Values.redis.host | quote }}
+
+  SPIFFWORKFLOW_BACKEND_WSGI_PATH_PREFIX: {{ .Values.wsgiPathPrefix | quote }}
+
 
 
 
