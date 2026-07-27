@@ -83,13 +83,15 @@ Dependencies matter here — install roughly in this order:
 | `m8flow-iam` (Keycloak) | ✅ healthy | Real Keycloak 26.6.1 server up, `m8flow` realm imported, verified live `HTTP 200` from another pod. Also never installed before — missing Service/ServiceAccount templates entirely, wrong UID (1001 vs the image's actual 1000), missing start args (`kc.sh` needs `start --import-realm` or it just prints usage), wrong DB user default |
 | `m8flow-frontend` | ✅ healthy | Deployed behind a shared ALB with backend (path-based: `/api` → backend, `/` → frontend) — verified with real HTTP traffic through the actual provisioned ALB, not just in-cluster Service calls. Found two real bugs doing this: every chart's `ingress.yaml` called an undefined `common` library helper (invisible until a real `ingressClassName` was set), and backend's default `ingress.path: "/api"` had no wildcard, so real API calls were silently served the frontend's `index.html` instead of routing correctly — see operations guide §6 |
 | `m8flow-celery-flower` | ✅ healthy | Connected to `redis://m8flow-redis:6379/0`, sees all registered celery tasks. Had the same class of wrong-hostname bug as celery-worker (`keycloak:8080`, `redis`, `minio:9000` instead of the real `m8flow-*` service names) |
+| `m8flow-notification-worker` | ✅ healthy | Not a separate service — reuses the `m8flow-backend` image, just runs `notification_worker.py` instead of `consumer.py`. New chart, cloned from `m8flow-nats-consumer`'s. Needed a newer image tag (`1.0.6-rc` — the file doesn't exist in any older tag) and its own DB migration pass (a table its code needs didn't exist yet) — see operations guide §5/§7 |
 
-**All 7 components on the team's "required" tracking-sheet list are now deployed and healthy.**
+**All 7 components on the team's "required" tracking-sheet list are deployed and healthy, plus `celery-flower` and `notification-worker` from the optional list.**
 
-`m8flow-qa-jira-mcp`, `m8flow-qa-mcp-server-service`, `m8flow-qa-notification-worker`
-(from the team's tracking sheet) have **no Helm chart in this repo at all** —
-confirmed only `m8flow-mcp` exists as app source
-(`docker.io/m8flow/mcp-server`), with no corresponding chart written yet.
+`m8flow-qa-jira-mcp` has no image or source at all yet — nothing to
+deploy. `m8flow-qa-mcp-server-service` has a real, standalone app source
+and Dockerfile (`m8flow-mcp` in the app repo,
+`docker.io/m8flow/m8flow-mcp`) but still needs a chart authored from
+scratch — next up.
 
 ## Quick reference: known chart bugs already fixed here
 

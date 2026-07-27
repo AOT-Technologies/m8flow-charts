@@ -486,6 +486,55 @@ Not exposed externally (no ingress wired for it, and its own
 ever putting this on the shared ALB, since Flower exposes task/worker
 internals with no auth by default).
 
+### notification-worker
+
+Confirmed healthy as of 2026-07-27 — connected to NATS, subscribed to
+`m8flow.notifications.>`, logs `Notification worker loop started` /
+`Sweep loop started (every 60s)`, stable past its first sweep cycle.
+**Not a separate service** — reuses the `m8flow-backend` image, just runs
+`notification_worker.py` instead of `consumer.py`. Chart was built by
+cloning `charts/m8flow-nats-consumer` and fixing what was
+worker-specific (full detail in the commit message, short version below).
+
+```bash
+helm dependency update charts/m8flow-notification-worker
+helm install m8flow-notification-worker charts/m8flow-notification-worker -n demo \
+  --set-file backend.databaseUri=<path-to-file-with-same-db-uri-as-backend> \
+  --set-file backend.encryptionKey=<path-to-file-with-same-key-as-backend> \
+  --set-file flask.sessionSecretKey=<path-to-file-with-same-key-as-backend> \
+  --set-file nats.url=<path-to-file-with-credentialed-nats-url> \
+  --set redis.host="m8flow-redis" \
+  --set backend.swUpgradeDb=true \
+  --set backend.m8flowUpgradeDb=true \
+  --set processModels.persistence.enabled=false \
+  --set templates.persistence.enabled=false
+```
+
+Two real, worker-specific findings:
+
+- **`notification_worker.py` doesn't exist in any `m8flow-backend` image
+  tag older than `1.0.6-rc`** — checked `1.0.1-rc` through `1.0.5-rc`
+  directly by inspecting each image's filesystem
+  (`kubectl run ... --image=... --command -- sleep 60`, then `kubectl
+  exec ... ls /app/m8flow-nats-consumer/`). Every other backend-family
+  component in this environment runs an older tag (`1.0.1-rc`–`1.0.3-rc`)
+  where the file genuinely doesn't exist — this isn't a chart config
+  issue, don't go looking for one if you hit `python: can't open file
+  ...notification_worker.py` on an older tag.
+- **That newer image's code expects a `m8flow_external_form_requests`
+  table that doesn't exist on this RDS instance** — backend's older image
+  never ran the migration that creates it. Fixed by setting
+  `backend.swUpgradeDb`/`backend.m8flowUpgradeDb` to `true` for this
+  component specifically (both default to `false`, inherited from
+  nats-consumer, which relies on backend having already migrated) so it
+  runs its own Alembic pass on startup. Alembic migrations are
+  version-tracked in the database itself, so having more than one
+  component attempt them is safe — each one just sees "nothing new to
+  apply" once the first one succeeds.
+- Same known `volumeClaimTemplates`-on-a-Deployment bug as
+  nats-consumer (§6) — inherited by the clone, worked around the same
+  way (`persistence.enabled=false` on `processModels`/`templates`).
+
 ---
 
 ## 6. Known chart bugs — already fixed, know these before you're surprised by a diff
@@ -752,22 +801,26 @@ left, roughly in priority order:
    completely untouched. See §12 for the full setup and §13 for the
    updated assessment.
 3. ~~Deploy `celery-flower`~~ — done, confirmed healthy 2026-07-27 (§5/§6).
-4. Author Helm charts for `mcp-server-service` (image exists), and decide
-   whether `jira-mcp`/`notification-worker` need charts too or are out of
-   scope for this environment. See §7.
-5. Re-enable MinIO's disabled sync jobs (`fetchUpstream`,
+4. ~~Author a chart for `notification-worker`~~ — done, confirmed healthy
+   2026-07-27 (§5/§6/§7). Turned out to just be another entrypoint into
+   the same `m8flow-backend` image, not a separate service.
+5. Author a Helm chart for `mcp-server-service` (image exists, own
+   Dockerfile — this one's a genuinely standalone new chart, not an
+   adaptation like notification-worker was). `jira-mcp` has **no image or
+   source at all** yet — nothing to deploy, revisit once it exists.
+6. Re-enable MinIO's disabled sync jobs (`fetchUpstream`,
    `processModelsSync`, `templateSync`, `smtpAttachments`,
    `slackAttachments`) once real source config (rclone remotes, etc.)
    exists for them.
-6. Decide whether NATS needs real persistence (currently `emptyDir` via
+7. Decide whether NATS needs real persistence (currently `emptyDir` via
    `persistence.enabled=false`) — if message durability across restarts
    matters, that's a structural change (StatefulSet), not a flag flip.
-7. Scale beyond `replicaCount: 1` and enable HPA once there's real load to
+8. Scale beyond `replicaCount: 1` and enable HPA once there's real load to
    justify it — see §13 for exactly what's single-replica right now.
-8. NetworkPolicies / namespace isolation, monitoring/alerting, and
+9. NetworkPolicies / namespace isolation, monitoring/alerting, and
    tightening the EKS public endpoint CIDR are `m8flow-deployment`'s
    follow-ups, not this repo's — see that repo's own docs and §13 below.
-9. Add a WAF or IP allowlist on the ALB now that `demo.m8flow.ai` is a
+10. Add a WAF or IP allowlist on the ALB now that `demo.m8flow.ai` is a
    real, memorable hostname rather than an unguessable ALB DNS name.
 
 ---
