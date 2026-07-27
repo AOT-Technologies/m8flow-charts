@@ -256,8 +256,16 @@ ingress:
   ##
   hostname: m8flow-backend.local
   ## @param ingress.path [string] Default path for the ingress record (evaluated as template)
+  ## With `pathType: ImplementationSpecific` (this chart's default) the AWS
+  ## ALB controller uses this string as a literal ALB rule path pattern - no
+  ## implicit wildcard like Prefix pathType gets. Without the trailing /*,
+  ## the ALB rule only matches the exact path "/api", not "/api/anything",
+  ## so every real API call falls through to the next rule (confirmed:
+  ## silently served the frontend's index.html instead of a 404 or an error,
+  ## which made this easy to miss without actually testing traffic through
+  ## an ALB end-to-end).
   ##
-  path: "/api"
+  path: "/api/*"
   ## @param ingress.servicePort Backend service port to use
   ## Default is http. Alternative is https.
   ##
