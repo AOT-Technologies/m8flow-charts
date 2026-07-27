@@ -385,7 +385,7 @@ spec:
               subPath: nginx.conf
             - name: nginx-cache
               mountPath: /var/cache/nginx
-            - name: process_models
+            - name: process-models
               mountPath: /app/data/process_models
               subPath: process_models            
             - name: templates
@@ -398,10 +398,10 @@ spec:
         configMap:
           name: m8flow-backend-nginx-config
       {{- if not .Values.processModels.persistence.enabled }}
-      - name: process_models
+      - name: process-models
         emptyDir: {}
       {{- else if .Values.processModels.persistence.existingClaim }}
-      - name: process_models
+      - name: process-models
         persistentVolumeClaim:
           claimName: {{ printf "%s" (tpl .Values.processModels.persistence.existingClaim .) }}
       {{- end }}
@@ -447,7 +447,7 @@ spec:
     - apiVersion: v1
       kind: PersistentVolumeClaim
       metadata:
-        name: process_models
+        name: process-models
         {{- if .Values.processModels.persistence.annotations }}
         annotations: {{- include "common.tplvalues.render" (dict "value" .Values.processModels.persistence.annotations "context" $) | nindent 10 }}
         {{- end }}

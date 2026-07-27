@@ -1,2 +1,98 @@
 # m8flow-charts
-m8flow-charts is a collection of production-ready Helm charts for deploying, managing, and scaling m8Flow platform components on Kubernetes. It provides standardized, configurable, and repeatable deployments across development, staging, and production environments.
+
+Helm charts for deploying the m8flow platform onto Kubernetes. This repo owns
+**app-layer** deployment only — the AWS/EKS platform itself (VPC, cluster,
+RDS, EFS, IAM) lives in [`m8flow-deployment`](https://github.com/AOT-Technologies/m8flow-deployment)
+(branch `eks-infra`), and application source lives in
+[`m8flow`](https://github.com/AOT-Technologies/m8flow). This repo is the
+middle layer: it turns the images that repo builds into running Kubernetes
+workloads on the cluster that repo provisions.
+
+Full day-2 operations reference: **[`docs/operations-guide.md`](docs/operations-guide.md)**
+— read that before touching anything in a real environment. This file is
+just quick-start + orientation.
+
+## Repo layout
+
+```
+charts/
+├── common/                 # Library chart (Bitnami-style helpers) — not deployable itself
+├── m8flow-redis/           # In-cluster cache/broker — no external deps
+├── m8flow-minio/           # In-cluster S3-compatible object storage
+├── m8flow-nats/            # In-cluster message broker
+├── m8flow-nats-consumer/   # Consumes NATS events — imports the FULL backend app internally
+├── m8flow-connector-proxy/ # SMTP/Slack attachment proxy
+├── m8flow-backend/         # Main API (SpiffWorkflow/Flask)
+├── m8flow-frontend/        # React UI
+├── m8flow-iam/             # Keycloak (custom m8flow image, realm auto-imported)
+├── m8flow-celery-worker/   # Async task worker (reuses the backend image)
+├── m8flow-celery-flower/   # Celery monitoring UI (reuses the backend image)
+└── m8flow-postgresql/      # NOT USED in this environment — see below
+```
+
+`m8flow-postgresql` exists in this repo but **is not installed** here — this
+environment uses the RDS Postgres instance `m8flow-deployment` provisions
+instead (`modules/rds`), with two logical databases (`m8flow`, `m8flow_keycloak`)
+on it. Keep this in mind if you ever see it in `charts/` and wonder why it's
+never in `helm list` output.
+
+## Prerequisites
+
+```bash
+aws eks update-kubeconfig --region ca-central-1 --name m8flow-eks
+kubectl config current-context   # should show the m8flow-eks cluster ARN
+
+helm repo add bitnami https://charts.bitnami.com/bitnami
+helm repo update
+```
+
+Every chart here depends on a `common` library chart pulled from
+`oci://registry-1.docker.io/m8flow/common` (or, for `m8flow-connector-proxy`
+specifically, `bitnami`'s public `common` chart — it's the one chart that
+didn't get migrated to the m8flow-branded library). **Before installing or
+upgrading any chart**, fetch its dependency:
+
+```bash
+helm dependency build charts/<chart-name>
+# or, if you see "lock file out of sync":
+helm dependency update charts/<chart-name>
+```
+
+## Deployment order
+
+Dependencies matter here — install roughly in this order:
+
+1. **`m8flow-redis`**, **`m8flow-minio`**, **`m8flow-nats`** — no dependencies on each other or anything else
+2. **`m8flow-connector-proxy`** — standalone
+3. **`m8flow-backend`** — needs redis, minio, nats, and RDS all reachable
+4. **`m8flow-nats-consumer`**, **`m8flow-celery-worker`**, **`m8flow-celery-flower`** — all import the backend app internally, need the exact same config surface as `m8flow-backend`
+5. **`m8flow-iam`** (Keycloak) — needs RDS (`m8flow_keycloak` db); can technically go in parallel with step 3, but nothing else works end-to-end until it's up and its realm/client secrets match what `m8flow-backend` was given
+6. **`m8flow-frontend`** — needs `m8flow-backend` reachable
+
+## Current status in `demo` (as of this writing)
+
+| Release | Status | Notes |
+|---|---|---|
+| `m8flow-redis` | ✅ healthy | |
+| `m8flow-minio` | ✅ healthy | both buckets confirmed created |
+| `m8flow-nats` | ✅ healthy | |
+| `m8flow-connector-proxy` | ✅ healthy | |
+| `m8flow-backend` | ❌ crash-looping | **not a chart/infra bug** — the `m8flow/m8flow-backend:1.0.3-rc` image fails to build `mysqlclient` at container startup (`pkg-config --exists mysqlclient` fails — missing MySQL client dev headers in the image). Needs an image fix in the `m8flow` app repo's Dockerfile, not a Helm change. See operations guide §"Known blockers". |
+| `m8flow-nats-consumer` | ❌ crash-looping | same root cause — it imports the backend app internally |
+| `m8flow-iam`, `m8flow-frontend`, `m8flow-celery-worker`, `m8flow-celery-flower` | not yet installed | blocked behind backend being actually up |
+
+`m8flow-qa-jira-mcp`, `m8flow-qa-mcp-server-service`, `m8flow-qa-notification-worker`
+(from the team's tracking sheet) have **no Helm chart in this repo at all** —
+confirmed only `m8flow-mcp` exists as app source
+(`docker.io/m8flow/mcp-server`), with no corresponding chart written yet.
+
+## Quick reference: known chart bugs already fixed here
+
+See `docs/operations-guide.md` §"Known chart bugs" for the full list with
+exact fixes — there are 10 across `redis`/`minio`/`connector-proxy`/`nats`/
+`nats-consumer`/`backend`. The short version, so they don't surprise you if
+you're reading a diff: several StatefulSet templates used Deployment-only
+fields, several Deployments had a StatefulSet-only field
+(`volumeClaimTemplates`) copy-pasted in, a few volumes used invalid
+underscore names, and `m8flow-minio`'s init jobs never ran on a fresh
+install because they were hook-annotated `pre-upgrade` only.
