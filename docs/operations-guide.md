@@ -1404,14 +1404,29 @@ the env vars alone are sufficient and this manual step isn't needed — it's
 only required because we're patching an environment that already existed
 before the real domain did.
 
-**Keycloak admin console**: **not currently exposed outside the cluster.**
-`m8flow-iam` only has a `ClusterIP` Service (port 6842), no Ingress. To
-reach it today:
+**Correction — this section was stale.** An earlier version of this doc said
+Keycloak's admin console was "not currently exposed outside the cluster,
+port-forward only." That was true when it was written, but the §6/§9 fixes
+that added `m8flow-iam`'s ingress (`/realms/*`, `/admin/*`, `/resources/*`,
+`/robots.txt`, all on the shared ALB) superseded it without this passage
+being updated — confirmed stale by checking `kubectl get ingress -n demo`
+directly rather than trusting the doc's own earlier claim. **The admin
+console is live on the public ALB right now**: `https://demo.m8flow.ai/admin/`
+(§12 above already documents this correctly — this passage just never got
+reconciled with that one).
 
-```bash
-kubectl port-forward -n demo svc/m8flow-iam 6842:6842
-# then browse http://localhost:6842/
-```
+**Worth flagging explicitly, not just quietly correcting**: this means
+Keycloak's admin console — the interface that can create/modify realms,
+clients, and users — sits on the same internet-facing, no-WAF, no-IP-allowlist
+ALB as the rest of the app (§13 already calls out the missing WAF/allowlist
+as a gap; this is a concrete reason it matters more than it might look).
+Protected only by the admin account's password strength, nothing at the
+network layer. If you want it off the public path instead, remove
+`m8flow-iam`'s ingress (or narrow its `ingress.path`/`extraPaths`) and fall
+back to `kubectl port-forward -n demo svc/m8flow-iam 6842:6842` for
+admin-only access — the same "internal admin tool, not user-facing"
+treatment already used for MinIO's console and `nats-ui` (see the callout
+right after this one).
 
 Retrieve the admin credentials without ever printing them to a terminal
 you don't trust:
@@ -1427,12 +1442,6 @@ kubectl get secret m8flow-iam -n demo -o jsonpath='{.data.KEYCLOAK_SUPER_ADMIN_U
 kubectl get secret m8flow-iam -n demo -o jsonpath='{.data.KEYCLOAK_SUPER_ADMIN_PASSWORD}' | base64 -d
 ```
 
-If you want it on the shared ALB instead of `port-forward`, add an
-`ingress.yaml`-equivalent for `m8flow-iam` (it doesn't have one currently
-— unlike every other chart, Keycloak was never given ingress support) with
-its own path (e.g. `/auth`) or a separate hostname, sharing the same
-`alb.ingress.kubernetes.io/group.name` if you want it on the same ALB.
-
 **MinIO console**: not exposed outside the cluster either — `ClusterIP`
 only (ports 9000 API / 9001 console). `kubectl port-forward -n demo
 svc/m8flow-minio 9001:9001` and retrieve admin credentials from the
@@ -1440,8 +1449,20 @@ svc/m8flow-minio 9001:9001` and retrieve admin credentials from the
 jsonpath='{.data}'` to see key names — this repo's docs on MinIO admin
 creds are in §4).
 
-**NATS monitoring** (port 8222) and **NATS UI** (`m8flow-nats-ui`, not
-currently installed): same pattern, `port-forward` for now.
+**NATS monitoring** (port 8222) and **NATS UI** (`m8flow-nats-ui`, installed
+and healthy — §5): same pattern, `kubectl port-forward -n demo
+svc/m8flow-nats-ui 31311:31311`, then `http://localhost:31311/`.
+
+**Deliberately kept off the public ALB, not an oversight**: `nats-ui` is an
+internal operational tool (broker streams/consumers/messages), not
+something any real user of the app ever needs to reach — same category as
+the MinIO console above. Putting it on the shared, no-WAF, no-IP-allowlist
+ALB (§13) would add public attack surface (NATS subject names, message
+metadata, stream configuration) for zero user-facing benefit. Keep it
+`port-forward`-only; if a team genuinely needs frequent access, a
+VPN/bastion path or an IP-allowlisted separate ALB rule is the right
+upgrade, not adding it to the same public path frontend/backend/Keycloak
+are on.
 
 ### Route53 — done, and what was deliberately left alone
 
@@ -1505,7 +1526,14 @@ users yet.** Specifics, so you can prioritize:
   that there's a real, memorable hostname instead of an unguessable ALB
   DNS name, this matters more than it did — anyone who knows or guesses
   `demo.m8flow.ai` can reach it. Worth a WAF or IP allowlist before this
-  carries anything sensitive.
+  carries anything sensitive. **Concretely, this includes Keycloak's admin
+  console** (`/admin/*`, live on the same public ALB — §12) — the interface
+  that can create/modify realms, clients, and users, protected only by an
+  account password, nothing at the network layer. `nats-ui`'s and MinIO's
+  admin/observability consoles were deliberately kept `port-forward`-only
+  specifically to avoid adding to this same exposure (§12) — Keycloak's
+  admin path predates that judgment call and is worth revisiting once a
+  WAF/allowlist exists, or moving behind its own gate in the meantime.
 - **Every application component (backend, nats-consumer, celery-worker,
   Keycloak) connects to RDS as the `postgres` master user** — not a
   scoped, least-privilege role per service. A compromise of any one
