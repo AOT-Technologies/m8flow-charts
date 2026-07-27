@@ -458,10 +458,33 @@ served `index.html` instead of a 404, which is what actually caught this
 (a JSON API returning an HTML page is a much louder signal than a normal
 error would have been).
 
-celery-flower is lower priority (not in the "required" set) but will need
-the same shared-secret treatment as celery-worker above when you get to
-it — its own identical `redis://redis:6379/0` hardcoded-hostname bug is
-already fixed pre-emptively in its chart defaults (§6).
+### celery-flower
+
+Confirmed healthy as of 2026-07-27 — connected to `redis://m8flow-redis:6379/0`,
+sees all registered celery tasks (`Broker: redis://m8flow-redis:6379/0` /
+`Connected to redis://...` in its logs). Same shared-secret treatment as
+celery-worker:
+
+```bash
+helm dependency update charts/m8flow-celery-flower
+helm install m8flow-celery-flower charts/m8flow-celery-flower -n demo \
+  --set-file database.uri=<path-to-file-with-same-db-uri-as-backend> \
+  --set-file backend.encryptionKey=<path-to-file-with-same-key-as-backend> \
+  --set-file flask.sessionSecretKey=<path-to-file-with-same-key-as-backend>
+```
+
+Found the same class of bug as celery-worker's redis hostname issue, just
+three fields this time: `m8flowIam.url`/`hostname` pointed at
+`keycloak:8080` (should be `m8flow-iam:6842`), `redis.host` was `redis`
+(a *separate* field from `celery.brokerUrl`/`resultBackend`, which someone
+had already fixed to the right hostname — just not this one), and
+`minio.endpoint` was `http://minio:9000`. All three fixed to the real
+`m8flow-*` service names.
+
+Not exposed externally (no ingress wired for it, and its own
+`flower.basicAuth` defaults to empty — worth setting a real value before
+ever putting this on the shared ALB, since Flower exposes task/worker
+internals with no auth by default).
 
 ---
 
@@ -725,9 +748,13 @@ left, roughly in priority order:
 2. **Add TLS to the ALB** (ACM cert + HTTPS listener) — everything is
    plain HTTP right now, including Keycloak auth flows. See §12/§13.
 3. **Decide on a real domain + Route53 record** for the ALB, replacing the
-   `m8flow-demo.internal` placeholder — see §12.
-4. Deploy `celery-flower` (lower priority, not on the "required" list) —
-   needs the same shared-secret treatment as celery-worker (§5).
+   `m8flow-demo.internal` placeholder — see §12. Confirmed 2026-07-27:
+   `qa.m8flow.ai` is the old ECS deployment (different region, `us-east-2`
+   ALB — no conflict), and the `m8flow.ai` Route53 zone lives in this same
+   AWS account, so a new `demo.m8flow.ai` subdomain is straightforward
+   (new ACM cert needed too — none exists yet in `ca-central-1`). Waiting
+   on go-ahead before creating any of it (real public DNS change).
+4. ~~Deploy `celery-flower`~~ — done, confirmed healthy 2026-07-27 (§5/§6).
 5. Author Helm charts for `mcp-server-service` (image exists), and decide
    whether `jira-mcp`/`notification-worker` need charts too or are out of
    scope for this environment. See §7.
