@@ -157,6 +157,16 @@ spec:
                 secretKeyRef:
                   key: KC_BOOTSTRAP_ADMIN_USERNAME
                   name: {{ include "common.names.fullname" . }}
+            - name: KEYCLOAK_SUPER_ADMIN_USER
+              valueFrom:
+                secretKeyRef:
+                  key: KEYCLOAK_SUPER_ADMIN_USER
+                  name: {{ include "common.names.fullname" . }}
+            - name: KEYCLOAK_SUPER_ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  key: KEYCLOAK_SUPER_ADMIN_PASSWORD
+                  name: {{ include "common.names.fullname" . }}
             - name: KC_HOSTNAME
               valueFrom:
                 configMapKeyRef:

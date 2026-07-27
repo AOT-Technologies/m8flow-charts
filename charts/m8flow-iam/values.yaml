@@ -110,6 +110,16 @@ auth:
   ## @param auth.adminPassword Keycloak administrator password for the new user
   ##
   adminPassword: ""
+  ## @param auth.superAdminUser Username for the permanent super-admin account
+  ## the custom entrypoint creates in the master realm.
+  ## @param auth.superAdminPassword Password for that account. If left
+  ## empty, the entrypoint script (docker/keycloak-entrypoint.sh in the
+  ## m8flow repo) falls back to the literal string "super-admin" for BOTH
+  ## username and password when KEYCLOAK_SUPER_ADMIN_USER/_PASSWORD are
+  ## unset - a real, live weak-credential risk if you don't set this.
+  ##
+  superAdminUser: ""
+  superAdminPassword: ""
 
 ## @param proxyHeaders Set Keycloak proxy headers
 ## Required - Keycloak rejects an empty value outright ("Expected values

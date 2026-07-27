@@ -495,6 +495,7 @@ above looks unnecessary, it's explained here.
 | `m8flow-iam` | Never installed before this pass — no `service.yaml` or `serviceaccount.yaml` existed at all (chart couldn't have worked even with perfect config), two named-template calls (`m8flow-iam.imagePullSecrets`, `m8flow-iam.image`) to helpers that were never defined, StatefulSet `selector` used `component: keycloak`/`part-of: keycloak` but the pod template's actual labels are `component: m8flow-iam`/`part-of: m8flow` (selector-doesn't-match-template is a hard K8s validation error), `serviceName: {{- include ... }}` — the `-` trim ate the required space producing invalid YAML, `containerSecurityContext`/`podSecurityContext` defaulted to uid/gid 1001 (copied from Bitnami's own Keycloak chart) but this custom image's real user is 1000 (confirmed by inspecting the image), same copy-paste origin left a `defaultInitContainers.prepareWriteDirs` referencing a nonexistent helper and mounting emptyDirs at `/opt/bitnami/keycloak/*` — a path this image doesn't have (it's built on upstream Keycloak's own image layout, `/opt/keycloak`), `command`/`args` both defaulted to `[]` so the custom entrypoint's `kc.sh "$@"` got zero arguments and just printed usage instead of starting, `proxyHeaders` defaulted to `""` which Keycloak rejects outright, and `externalDatabase.user` defaulted to `bn_keycloak`, a role that doesn't exist on this repo's RDS instance. | Authored the two missing template files, defined the two missing helpers, fixed the selector to match the template, removed the errant `-`, changed uid/gid defaults to 1000, disabled the mismatched init container and set `readOnlyRootFilesystem: false`, set `args: [start, --import-realm]`, set `proxyHeaders: xforwarded`, changed `externalDatabase.user` default to `postgres` (matching what backend/nats-consumer already use). |
 | Every chart with an `ingress.yaml` (10 charts) | `{{- if and .Values.ingress.ingressClassName (eq "true" (include "common.ingress.supportsIngressClassname" .)) }}` — the `common` library chart (pulled from `oci://registry-1.docker.io/m8flow/common`, v1.0.0) never actually defines `common.ingress.supportsIngressClassname`. Invisible in every chart until now because `ingress.ingressClassName` defaulted to `""` everywhere; Go template's `and` short-circuits on the first falsy operand, so the broken `include` was never actually evaluated. The moment you set a real `ingressClassName` (required for the AWS ALB controller to pick up an Ingress at all), this breaks. | Simplified to `{{- if .Values.ingress.ingressClassName }}` — this cluster has no old-Kubernetes-version case to fall back for, so the version check the helper existed for was never needed here. |
 | `m8flow-backend` | Default `ingress.path: "/api"` with `pathType: ImplementationSpecific` produces a literal ALB rule path pattern with no implicit wildcard (unlike `pathType: Prefix`, which AWS's ALB controller does auto-wildcard). The rule matched only the exact path `/api`, so every real API call fell through to the next rule and got served whatever chart shares the ALB's catch-all `/*` rule instead — no error, no 404, just the wrong response. | Changed default to `path: "/api/*"`. |
+| `m8flow-iam` | The custom Keycloak entrypoint (`docker/keycloak-entrypoint.sh` in the `m8flow` repo) creates a permanent `super-admin` account in the master realm, falling back to the **literal string `super-admin` for both username and password** if `KEYCLOAK_SUPER_ADMIN_USER`/`_PASSWORD` aren't set — and this chart never set them, so that's exactly what was live after every install. Found by reading the entrypoint script directly, not from any runtime error/warning. | Added `auth.superAdminUser`/`auth.superAdminPassword` values, wired into `secrets.yaml` with the same auto-generate-and-preserve pattern as the rest of this chart's secrets (`common.secrets.passwords.manage`, 16 chars, `failOnNew: false` so it can be added to an already-existing Secret), and into the StatefulSet's `env`. Applied live and confirmed via the entrypoint's own `Set password for super-admin.` log line — retrieve the new credentials per §12. |
 
 ---
 
@@ -578,6 +579,20 @@ that requires provisioning the EBS CSI driver first (see §7).
 ---
 
 ## 9. Troubleshooting patterns
+
+**`helm upgrade --reuse-values` doesn't pick up a chart default you just
+changed.** `--reuse-values` reuses the *previous release's fully-resolved
+values snapshot* — including every field's default at the time of the
+**original install**, not the chart's current `values.yaml`. If you fix a
+default (a wrong hostname, a wrong UID, a bad `pullSecrets` entry, an
+extra `args` flag) and then `helm upgrade --reuse-values` without also
+explicitly `--set`-ing that same field, the live release keeps the old,
+broken value — silently, no warning. Hit this repeatedly in this session
+(image UID, `imagePullSecrets`, `bpmnSpecAbsoluteDir`, `args`, `redis`
+hostnames). Two ways out: pass the corrected value explicitly via `--set`/
+`--set-file` alongside `--reuse-values`, or drop `--reuse-values` entirely
+and pass every value fresh (safer after a chart-default change, more
+typing).
 
 **`INSTALLATION FAILED: ... failed to create typed patch object ... field
 not declared in schema`** — a template is setting a field that doesn't exist
@@ -698,23 +713,223 @@ before your next install/upgrade.
 
 ## 11. Roadmap — what's actually left
 
-Roughly in the order you'll hit them:
+**All 7 "required" components are deployed and healthy as of 2026-07-27**
+(backend, connector-proxy, celery-worker, frontend, iam/Keycloak, minio,
+nats-consumer) — see §2 and §13 for current state and honest gaps. What's
+left, roughly in priority order:
 
-1. **Fix the `mysqlclient` build failure in `m8flow/m8flow-backend`'s
-   Dockerfile.** Blocks backend, nats-consumer, celery-worker, celery-flower
-   — the highest-leverage single fix available right now.
-2. Give secrets (§4) a durable home instead of ad hoc generation.
-3. Deploy Keycloak with the corrected image, get a real ALB hostname, wire
-   redirect URIs correctly.
-4. Deploy frontend behind the same shared ALB as backend.
-5. Deploy celery-worker/celery-flower once backend is stable.
-6. Author Helm charts for `mcp-server-service` (image exists), and decide
+1. **Give secrets (§4) a durable home** (AWS Secrets Manager, same pattern
+   already used for the RDS password) instead of ad hoc generation held
+   only in local scratchpads and live K8s Secrets. See §13 — this is the
+   single biggest risk in the current setup.
+2. **Add TLS to the ALB** (ACM cert + HTTPS listener) — everything is
+   plain HTTP right now, including Keycloak auth flows. See §12/§13.
+3. **Decide on a real domain + Route53 record** for the ALB, replacing the
+   `m8flow-demo.internal` placeholder — see §12.
+4. Deploy `celery-flower` (lower priority, not on the "required" list) —
+   needs the same shared-secret treatment as celery-worker (§5).
+5. Author Helm charts for `mcp-server-service` (image exists), and decide
    whether `jira-mcp`/`notification-worker` need charts too or are out of
-   scope for this environment.
-7. Re-enable MinIO's disabled sync jobs (`fetchUpstream`,
+   scope for this environment. See §7.
+6. Re-enable MinIO's disabled sync jobs (`fetchUpstream`,
    `processModelsSync`, `templateSync`, `smtpAttachments`,
    `slackAttachments`) once real source config (rclone remotes, etc.)
    exists for them.
-8. Decide whether NATS needs real persistence (currently `emptyDir` via
+7. Decide whether NATS needs real persistence (currently `emptyDir` via
    `persistence.enabled=false`) — if message durability across restarts
    matters, that's a structural change (StatefulSet), not a flag flip.
+8. Scale beyond `replicaCount: 1` and enable HPA once there's real load to
+   justify it — see §13 for exactly what's single-replica right now.
+9. NetworkPolicies / namespace isolation, monitoring/alerting, and
+   tightening the EKS public endpoint CIDR are `m8flow-deployment`'s
+   follow-ups, not this repo's — see that repo's own docs and §13 below.
+
+---
+
+## 12. How to access everything
+
+**Frontend (the UI)**: `http://m8flow-demo.internal/` — via the shared
+ALB. This hostname is a placeholder (see below), not real DNS yet.
+
+**Backend API**: `http://m8flow-demo.internal/api/v1.0/status` (health
+check) — same ALB, path-based routing to the same host.
+
+**Keycloak admin console**: **not currently exposed outside the cluster.**
+`m8flow-iam` only has a `ClusterIP` Service (port 6842), no Ingress. To
+reach it today:
+
+```bash
+kubectl port-forward -n demo svc/m8flow-iam 6842:6842
+# then browse http://localhost:6842/
+```
+
+Retrieve the admin credentials without ever printing them to a terminal
+you don't trust:
+
+```bash
+# Bootstrap admin (username "Admin", master realm)
+kubectl get secret m8flow-iam -n demo -o jsonpath='{.data.KEYCLOAK_ADMIN_PASSWORD}' | base64 -d
+# Permanent super-admin the custom entrypoint also creates (docker/keycloak-entrypoint.sh
+# in the m8flow repo) - username defaults to "super-admin", password is now auto-generated
+# and stored alongside the rest of this chart's secrets (was a hardcoded "super-admin"/
+# "super-admin" literal until this was fixed - see §6 and §13)
+kubectl get secret m8flow-iam -n demo -o jsonpath='{.data.KEYCLOAK_SUPER_ADMIN_USER}' | base64 -d
+kubectl get secret m8flow-iam -n demo -o jsonpath='{.data.KEYCLOAK_SUPER_ADMIN_PASSWORD}' | base64 -d
+```
+
+If you want it on the shared ALB instead of `port-forward`, add an
+`ingress.yaml`-equivalent for `m8flow-iam` (it doesn't have one currently
+— unlike every other chart, Keycloak was never given ingress support) with
+its own path (e.g. `/auth`) or a separate hostname, sharing the same
+`alb.ingress.kubernetes.io/group.name` if you want it on the same ALB.
+
+**MinIO console**: not exposed outside the cluster either — `ClusterIP`
+only (ports 9000 API / 9001 console). `kubectl port-forward -n demo
+svc/m8flow-minio 9001:9001` and retrieve admin credentials from the
+`m8flow-minio` Secret (`kubectl get secret m8flow-minio -n demo -o
+jsonpath='{.data}'` to see key names — this repo's docs on MinIO admin
+creds are in §4).
+
+**NATS monitoring** (port 8222) and **NATS UI** (`m8flow-nats-ui`, not
+currently installed): same pattern, `port-forward` for now.
+
+### Do you need a Route53 record?
+
+**Not to make it *work* — you already have that.** The ALB is real,
+provisioned, and actively routing traffic; `m8flow-demo.internal` is a
+placeholder hostname used via `--resolve`/`Host` header for verification,
+not a DNS record anywhere. You do need real DNS (and, alongside it, a real
+TLS cert) **before this is usable by anyone other than someone comfortable
+editing `/etc/hosts` or crafting `curl --resolve` commands** — a browser
+can't be pointed at a hostname with no DNS record without a local hosts
+file edit.
+
+To do it properly:
+1. Decide the real hostname (e.g. `demo.m8flow.<yourdomain>` or similar —
+   the chart default `backendBaseUrl: https://qa.m8flow.ai/api/v1.0`
+   suggests `qa.m8flow.ai`/`m8flow.ai` may already be a domain your org
+   owns from the old ECS deployment; check before assuming that DNS zone
+   doesn't already exist).
+2. Request/validate an ACM certificate for that hostname in
+   `ca-central-1` (ACM certs for ALB must be in the same region as the
+   ALB).
+3. Add a Route53 **A record (Alias)** pointing at the ALB — get the exact
+   DNS name via `kubectl get ingress -n demo` or `aws elbv2
+   describe-load-balancers`. Alias records (not CNAME) are the correct
+   choice for pointing at an ALB from Route53 in the same account.
+4. Add the ACM cert ARN to both `m8flow-backend` and `m8flow-frontend`'s
+   ingress annotations (`alb.ingress.kubernetes.io/certificate-arn`) and
+   add `alb.ingress.kubernetes.io/listen-ports: '[{"HTTPS":443}]'` (and
+   decide whether to keep HTTP 80 open with a redirect-to-HTTPS
+   annotation, or close it).
+5. Update `ingress.hostname` on both charts from `m8flow-demo.internal` to
+   the real hostname, and `frontend`'s `backendBaseUrl` stays `/api/v1.0`
+   (relative — no change needed, that's the point of using a relative
+   path).
+6. This is also when Keycloak's OAuth redirect URIs need to be revisited —
+   set `M8FLOW_BACKEND_URL`/`M8FLOW_BACKEND_URL_FOR_FRONTEND` to the real
+   hostname so the custom entrypoint's redirect-URI logic produces correct
+   values (see §5's iam section — it worked without this for realm import,
+   but redirect URIs specifically do need a real, stable hostname).
+
+---
+
+## 13. Production readiness — an honest assessment
+
+You asked directly: is this stable, secure, and scalable? Short answer:
+**stable enough to demo reliably, not secure or scalable enough for real
+users yet.** Specifics, so you can prioritize:
+
+### Stability
+
+- **Every component is single-replica** (`replicaCount: 1`) with no HPA
+  installed (`kubectl get hpa -n demo` → nothing). PodDisruptionBudgets
+  exist but with only 1 replica each, they don't meaningfully protect
+  against anything — a node drain, a bad node, or a pod eviction is a real
+  (if usually brief, ~10-60s) outage for whichever component it hits.
+- **RDS is `db.t3.micro`, single-AZ, no read replica** — a genuine single
+  point of failure for backend, Keycloak, and by extension everything
+  that depends on them. Fine for a demo; would need Multi-AZ + a larger
+  instance class before any real usage.
+- **Redis and MinIO are also single, in-cluster, non-replicated instances**
+  with no backup/snapshot strategy currently in place.
+- **Secrets have no durable home** (§4, §11 #1) — if this namespace or
+  cluster were ever deleted and recreated, every credential currently in
+  play (encryption key, session key, DB passwords used for Keycloak/NATS,
+  MinIO admin creds) would need to be regenerated from scratch, and
+  anything encrypted with the old `backend.encryptionKey` would become
+  permanently undecryptable. This is the single biggest operational risk
+  right now, independent of security concerns.
+- **No monitoring or alerting** (`m8flow-deployment`'s known gap, still
+  open) — nothing pages anyone if a pod starts crash-looping at 2am. You'd
+  find out from a user complaint, not from an alert.
+- Node capacity is currently generous relative to load (3× `m5.xlarge` =
+  12 vCPU / 48GB, actual pod requests sum to roughly 2 vCPU / 4.5GB) — no
+  near-term capacity concern, but this hasn't been tested under real
+  traffic.
+
+### Security
+
+- **Everything is plain HTTP, no TLS** — the ALB has no certificate, no
+  HTTPS listener. Any credentials, session cookies, or tokens (including
+  Keycloak's own auth flows) transit in cleartext. Fine for a private demo
+  behind AWS's own network perimeter; not acceptable once this carries
+  real user data or is reachable by anyone outside a trusted group. Fix
+  is §12's Route53/ACM steps above.
+- **The ALB is `internet-facing`** with **no WAF, no IP allowlist**. The
+  hostname isn't guessable, but "isn't guessable" is not the same as
+  "access-controlled." Anyone who obtains the ALB's DNS name (or the real
+  hostname once DNS exists) can reach it.
+- **Every application component (backend, nats-consumer, celery-worker,
+  Keycloak) connects to RDS as the `postgres` master user** — not a
+  scoped, least-privilege role per service. A compromise of any one
+  component's environment leaks full database access to everything,
+  including the other service's data. Creating dedicated DB roles with
+  per-database grants (`m8flow` for backend-family, `m8flow_keycloak` for
+  Keycloak) is a real, actionable improvement, independent of the secrets
+  storage question.
+- **EKS cluster API endpoint is open to `0.0.0.0/0`** (`publicAccessCidrs`)
+  — still IAM-gated (you need valid AWS credentials with cluster access
+  either way), but the network-level exposure is wider than necessary.
+  Known gap from `m8flow-deployment`, not fixed this session.
+- **No NetworkPolicies** — every pod in the `demo` namespace can reach
+  every other pod (and, depending on VPC routing, potentially pods in
+  other namespaces) with no enforced isolation.
+- One genuine positive: **EKS secrets (the Kubernetes `Secret` objects in
+  etcd) are KMS-encrypted at rest** — confirmed via `aws eks
+  describe-cluster --query cluster.encryptionConfig`, a real KMS key is
+  configured for the `secrets` resource. That's already done, not a gap.
+- **RDS itself is not publicly accessible** (confirmed via `aws rds
+  describe-db-instances`) — correctly scoped to VPC-internal access only.
+- **Found and fixed while writing this assessment**: Keycloak's custom
+  entrypoint creates a permanent `super-admin` account in the master
+  realm, and if `KEYCLOAK_SUPER_ADMIN_USER`/`_PASSWORD` aren't set, it
+  silently falls back to the literal string `super-admin` for **both**
+  username and password. Nothing in this chart ever set those variables,
+  so that's exactly what was live. Fixed: chart now auto-generates a real
+  16-character password for this account (same `lookup`-preserving
+  pattern as the rest of this chart's secrets), applied and confirmed via
+  the entrypoint's own `[keycloak-entrypoint] Set password for
+  super-admin.` log line. Retrieve it per §12, not documented anywhere
+  else. **Worth an explicit callout: read any vendored/custom entrypoint
+  script's fallback behavior for credentials, not just its happy path —
+  this one only surfaced by reading the script line-by-line, not from any
+  error or warning at runtime.**
+
+### Scalability
+
+- No HPA anywhere yet — scaling today means manually changing
+  `replicaCount` and re-running `helm upgrade`, not automatic.
+- RDS `db.t3.micro` is a real ceiling — this instance class is meant for
+  light/dev workloads; expect to need a resize before any meaningful
+  concurrent usage.
+- EFS (used for `process-models`/`templates` persistence where enabled)
+  scales well for shared read/write access across replicas, but has
+  higher per-operation latency than block storage (EBS) — matters more
+  once there's real throughput, not at demo scale.
+- Cluster Autoscaler is already installed (from the original infra build)
+  so *node*-level scaling exists; *pod*-level scaling (HPA) does not yet.
+- Nothing here is a blocker to scaling later — the architecture (stateless
+  app pods behind a shared ALB, external RDS, in-cluster Redis/MinIO/NATS)
+  is a reasonable shape to scale from. The gaps above are things nobody
+  has needed to fix yet, not structural problems with the design.
