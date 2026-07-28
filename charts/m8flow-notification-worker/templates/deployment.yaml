@@ -376,8 +376,14 @@ spec:
           volumeMounts:
             - name: templates
               mountPath: /data/templates
+              {{- if .Values.templates.persistence.subPath }}
+              subPath: {{ .Values.templates.persistence.subPath }}
+              {{- end }}
             - name: process-models
               mountPath: /data/process_models
+              {{- if .Values.processModels.persistence.subPath }}
+              subPath: {{ .Values.processModels.persistence.subPath }}
+              {{- end }}
             {{- if .Values.extraVolumeMounts }}
             {{- include "common.tplvalues.render" (dict "value" .Values.extraVolumeMounts "context" $) | nindent 12 }}
             {{- end }}

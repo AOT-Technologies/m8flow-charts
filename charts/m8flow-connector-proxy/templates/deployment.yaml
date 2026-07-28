@@ -148,9 +148,15 @@ spec:
           resources: {{- include "common.resources.preset" (dict "type" .Values.resourcesPreset) | nindent 12 }}
           {{- end }}
           volumeMounts:
+            # Was "/app/data/email_attachments" with subPath
+            # "email_attachments" - didn't match smtp.AttachmentsUserAccessDir
+            # (the app's own config, "/email_attachments") at all, and
+            # nothing here overrode that value to compensate. Fixed to the
+            # exact path the app expects, with no subPath - the shared
+            # PVC's own root is already exactly this directory (see
+            # m8flow-deployment/k8s/efs-shared-volumes.yaml).
             - name: smtp-attachments
-              mountPath: /app/data/email_attachments
-              subPath: email_attachments
+              mountPath: /email_attachments
             {{- if .Values.extraVolumeMounts }}
             {{- include "common.tplvalues.render" (dict "value" .Values.extraVolumeMounts "context" $) | nindent 12 }}
             {{- end }}

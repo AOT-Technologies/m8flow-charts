@@ -563,7 +563,10 @@ processModels:
   selector: {}
   ## @param persistence.matchExpressions matchExpressions Persistent Volume selectors
 templates:
-  storageDir: "/data/templates"
+  # Must match the actual templates volume mount path exactly (see
+  # templates/deployment.yaml) and m8flow-backend's/m8flow-celery-worker's
+  # same setting - all three share one PVC.
+  storageDir: "/app/templates"
   ## Enable persistence using Persistent Volume Claims
   ## ref: https://kubernetes.io/docs/concepts/storage/persistent-volumes/
   ##

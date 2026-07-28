@@ -366,6 +366,37 @@ spec:
           resources: {{- include "common.resources.preset" (dict "type" .Values.resourcesPreset) | nindent 12 }}
           {{- end }}
           volumeMounts:
+            # process-models/templates belong here, on the actual app
+            # container - previously attached to the nginx sidecar below
+            # instead, which never reads or writes these files at all.
+            # Invisible while persistence.enabled was false everywhere
+            # (an unmounted path just meant the app wrote to its own local
+            # container filesystem, which "worked" until anything actually
+            # needed the files to be shared/durable) - only surfaced when
+            # verifying process_models were actually visible across
+            # m8flow-backend/-celery-worker/-nats-consumer for real.
+            #
+            # No subPath - each of the 3 shared PVCs' own root is already
+            # exactly the intended directory (see m8flow-deployment/k8s/
+            # efs-shared-volumes.yaml); m8flow-nats-consumer's equivalent
+            # mount already works this way. A subPath here would nest an
+            # extra process_models/templates directory inside itself and,
+            # since nats-consumer doesn't do the same, the two would stop
+            # seeing each other's files entirely.
+            # Mount path MUST match backend.bpmnSpecAbsoluteDir/
+            # templates.storageDir exactly (both /app/process_models and
+            # /app/templates by default) - the app reads/writes at
+            # whatever those config values say, with zero awareness of
+            # where any volume happens to be mounted. A mismatch here
+            # doesn't error - it just means the app keeps using its own
+            # ephemeral local directory while the actual EFS-backed mount
+            # sits unused at a path nothing ever touches. Also matches the
+            # ECS reference deployment's own container paths exactly
+            # (confirmed against its task definition).
+            - name: process-models
+              mountPath: /app/process_models
+            - name: templates
+              mountPath: /app/templates
             {{- if .Values.extraVolumeMounts }}
             {{- include "common.tplvalues.render" (dict "value" .Values.extraVolumeMounts "context" $) | nindent 12 }}
             {{- end }}
@@ -385,12 +416,6 @@ spec:
               subPath: nginx.conf
             - name: nginx-cache
               mountPath: /var/cache/nginx
-            - name: process-models
-              mountPath: /app/data/process_models
-              subPath: process_models            
-            - name: templates
-              mountPath: /app/data/templates
-              subPath: templates
       volumes:
       - name: nginx-cache
         emptyDir: {}  

@@ -384,10 +384,20 @@ spec:
           resources: {{- include "common.resources.preset" (dict "type" .Values.resourcesPreset) | nindent 12 }}
           {{- end }}
           volumeMounts:
+            # Mount path MUST match backend.bpmnSpecAbsoluteDir/
+            # templates.storageDir exactly - the app reads/writes at
+            # whatever those config values say, regardless of where any
+            # volume happens to be mounted. Was "/data/..." here while
+            # bpmnSpecAbsoluteDir already said "/app/process_models" -
+            # a mismatch even within this one chart, and doesn't match
+            # what m8flow-backend/m8flow-celery-worker use either (they
+            # need to be identical - all three share the same PVCs).
+            # Also matches the ECS reference deployment's own container
+            # paths exactly (confirmed against its task definition).
             - name: templates
-              mountPath: /data/templates
+              mountPath: /app/templates
             - name: process-models
-              mountPath: /data/process_models
+              mountPath: /app/process_models
             {{- if .Values.extraVolumeMounts }}
             {{- include "common.tplvalues.render" (dict "value" .Values.extraVolumeMounts "context" $) | nindent 12 }}
             {{- end }}

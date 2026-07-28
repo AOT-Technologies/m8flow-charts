@@ -136,9 +136,8 @@ spec:
         {{- include "common.tplvalues.render" (dict "value" .Values.extraVolumes "context" $) | nindent 6 }}
         {{- end }}
       restartPolicy: Always
-  {{- if .Values.persistence.enabled }}
+  {{- if and .Values.persistence.enabled (not .Values.persistence.existingClaim) }}
   volumeClaimTemplates:
-    {{- if and .Values.persistence.enabled (not .Values.persistence.existingClaim) }}  
     - apiVersion: v1
       kind: PersistentVolumeClaim
       metadata:
@@ -161,4 +160,3 @@ spec:
         selector: {{- include "common.tplvalues.render" ( dict "value" .Values.persistence.selector "context" $) | nindent 10 }}
         {{- end }}
   {{- end }}
-  {{- end }}      

@@ -539,8 +539,15 @@ persistence:
   ## ref: https://github.com/bitnami/charts/tree/main/bitnami/redis-cluster#persistence
   ##
   enabled: true
-  # Existing PVC (optional)
-  existingClaim: ""
+  # Bound to the same statically-provisioned EFS PVC as the ECS reference
+  # deployment's smtp_attachments volume (see m8flow-deployment/k8s/
+  # efs-shared-volumes.yaml). Left unset before, this chart's Deployment
+  # template falls through to a `volumeClaimTemplates` block - a
+  # StatefulSet-only field with no effect on a Deployment (same known bug
+  # class as m8flow-nats/-nats-consumer/-backend before their fixes, see
+  # operations guide §6) - so persistence silently never actually worked
+  # regardless of `enabled`, until existingClaim bypasses that branch.
+  existingClaim: "m8flow-demo-smtp-attachments"
   ## @param persistence.subPath The subdirectory of the volume to mount to, useful in dev environments and one PV for multiple services
   ##
   subPath: ""

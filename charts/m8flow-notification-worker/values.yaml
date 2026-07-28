@@ -615,7 +615,7 @@ defaultTenantId: ""
 # Backend
 # ------------------------------------------------------------------------------
 backend:
-  bpmnSpecAbsoluteDir: /app/process_models
+  bpmnSpecAbsoluteDir: /data/process_models
   # Unlike m8flow-nats-consumer (which relies on m8flow-backend having
   # already migrated), this component's code needs the
   # m8flow_external_form_requests table, which older backend images never
