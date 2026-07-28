@@ -1247,17 +1247,19 @@ Both provisioned on the *same* underlying EFS filesystem —
 
 ### What uses EFS, and which storage class
 
-| Component(s) | Volume | Storage class | Mount path | Confirmed live |
-|---|---|---|---|---|
-| `m8flow-redis` | `redis-data` | `efs-demo` (dynamic, isolated) | `/data` | ✅ |
-| `m8flow-minio` | `data` | `efs-demo-static` (static, named `data` access point) | `/data` | ✅ — buckets recreated after the migration, read/write verified |
-| `m8flow-backend`, `m8flow-celery-worker`, `m8flow-nats-consumer` | `process-models` | `efs-demo-static` (static, named `process_models` access point, **shared** — `ReadWriteMany`) | `/app/process_models` — same path on all three, matching each app's own `bpmnSpecAbsoluteDir` config | ✅ — verified with a real write-then-read test across all three, at the app's actual configured path (see §6 for why the first test at the old, mismatched path wasn't sufficient) |
-| `m8flow-backend`, `m8flow-celery-worker`, `m8flow-nats-consumer` | `templates` | `efs-demo-static` (static, named `templates` access point, **shared** — `ReadWriteMany`) | `/app/templates` — same path on all three, matching each app's own `templates.storageDir` config | ✅ — same test |
-| `m8flow-connector-proxy` | `smtp-attachments` | `efs-demo-static` (static, named `smtp_attachments` access point) | `/email_attachments` | ✅ |
-| `m8flow-nats` | `nats-data` | `efs-demo-static` (static, named `nats_data` access point, dedicated) | `/data/nats` | ✅ |
-| `m8flow-nats-ui` | `nats-ui-data` | `efs-demo-static` (static, named `nats_ui_data` access point, dedicated) | `/db` | ✅ |
-| `m8flow-notification-worker` | `process-models` and `templates` (two mounts, **one PVC**) | `efs-demo-static` (static, named `notification_worker_data` access point, dedicated) | `/data/process_models` (`subPath: process_models`), `/data/templates` (`subPath: templates`) — same PVC mounted twice, split via `subPath` since this component gets one dedicated access point, not two | ✅ — write test confirmed the two subdirectories are isolated from each other |
-| `m8flow-celery-flower` | — | none (`persistence.enabled=false`) | — | ephemeral `emptyDir`, deliberate — holds no data that needs to survive a restart |
+**"Mount path" below is where the volume lands inside the container. "EFS-side path" is the root directory that same access point exposes on the filesystem itself — the value you'd see in the AWS Console under EFS → Access points → Path. These are two unrelated strings by design** (an access point rooted at `/demo/nats_ui_data` on EFS can mount at `/db` inside a container simply because that's where the app expects its data directory) — don't expect them to match, and don't read a mismatch as a bug. The one exception: `m8flow-redis`'s access point is **dynamically provisioned** (the `efs-demo` StorageClass, not Terraform), so it has no human-readable name — the CSI driver mints an opaque `/demo/pvc-<uuid>` directory and a matching AWS access point with no `Name` tag the moment the PVC is created. If you're looking at the EFS console and counting access points, expect **9 total**: the 7 named ones below + 1 bare `demo` root (Terraform pre-creates this so the dynamic provisioner has a valid parent directory to nest under — it isn't mounted by any pod itself) + Redis's unnamed dynamic one.
+
+| Component(s) | Volume | Storage class | EFS-side path | Mount path (in container) | Confirmed live |
+|---|---|---|---|---|---|
+| `m8flow-redis` | `redis-data` | `efs-demo` (dynamic, isolated, unnamed access point) | `/demo/pvc-<uuid>` (opaque, CSI-generated) | `/data` | ✅ |
+| `m8flow-minio` | `data` | `efs-demo-static` (static, named `data` access point) | `/demo/data` | `/data` | ✅ — buckets recreated after the migration, read/write verified |
+| `m8flow-backend`, `m8flow-celery-worker`, `m8flow-nats-consumer` | `process-models` | `efs-demo-static` (static, named `process_models` access point, **shared** — `ReadWriteMany`) | `/demo/process_models` | `/app/process_models` — same path on all three, matching each app's own `bpmnSpecAbsoluteDir` config | ✅ — verified with a real write-then-read test across all three, at the app's actual configured path (see §6 for why the first test at the old, mismatched path wasn't sufficient) |
+| `m8flow-backend`, `m8flow-celery-worker`, `m8flow-nats-consumer` | `templates` | `efs-demo-static` (static, named `templates` access point, **shared** — `ReadWriteMany`) | `/demo/templates` | `/app/templates` — same path on all three, matching each app's own `templates.storageDir` config | ✅ — same test |
+| `m8flow-connector-proxy` | `smtp-attachments` | `efs-demo-static` (static, named `smtp_attachments` access point) | `/demo/smtp_attachments` | `/email_attachments` | ✅ |
+| `m8flow-nats` | `nats-data` | `efs-demo-static` (static, named `nats_data` access point, dedicated) | `/demo/nats_data` | `/data/nats` | ✅ |
+| `m8flow-nats-ui` | `nats-ui-data` | `efs-demo-static` (static, named `nats_ui_data` access point, dedicated) | `/demo/nats_ui_data` | `/db` | ✅ |
+| `m8flow-notification-worker` | `process-models` and `templates` (two mounts, **one PVC**) | `efs-demo-static` (static, named `notification_worker_data` access point, dedicated) | `/demo/notification_worker_data` | `/data/process_models` (`subPath: process_models`), `/data/templates` (`subPath: templates`) — same PVC mounted twice, split via `subPath` since this component gets one dedicated access point, not two | ✅ — write test confirmed the two subdirectories are isolated from each other |
+| `m8flow-celery-flower` | — | none (`persistence.enabled=false`) | — | — | ephemeral `emptyDir`, deliberate — holds no data that needs to survive a restart |
 
 Wiring on the Helm side uses each chart's existing (previously unused)
 `<volume>.persistence.existingClaim` field — `m8flow-backend`'s/
