@@ -265,7 +265,14 @@ ingress:
   hostname: m8flow-celery-flower.local
   ## @param ingress.path [string] Default path for the ingress record (evaluated as template)
   ##
-  path: "/flower"
+  # MUST have the /* wildcard with pathType: ImplementationSpecific (this
+  # chart's default) - the same class of bug as m8flow-backend's old
+  # "/api" default (see operations guide §6): AWS ALB does not
+  # auto-wildcard ImplementationSpecific paths, so a bare "/flower" only
+  # ever matches that one exact path, and everything Flower actually
+  # needs (its own routes, static assets) falls through to whatever
+  # shares the ALB's catch-all rule instead.
+  path: "/flower/*"
   ## @param ingress.servicePort Backend service port to use
   ## Default is http. Alternative is https.
   ##
@@ -549,7 +556,11 @@ celery:
   resultBackend: "redis://m8flow-redis:6379/0"
 
   flower:
-    basicAuth: ""
+    # Auto-generated and preserved across upgrades - see templates/secrets.yaml.
+    # basicAuthUser defaults to "admin" if left empty; set
+    # basicAuthPassword to pin a specific password instead of generating one.
+    basicAuthUser: ""
+    basicAuthPassword: ""
     port: "5555"
     urlPrefix: "/flower"
 

@@ -29,7 +29,14 @@ data:
           # scheme - overwriting X-Forwarded-Proto with it breaks any
           # proxy-aware absolute-URL building downstream.
           proxy_set_header X-Forwarded-Proto $http_x_forwarded_proto;
-          proxy_set_header SCRIPT_NAME /docapi;
+          # Was "/docapi" - copy-paste residue from another chart's config,
+          # never caught because this component was never actually reached
+          # externally until now. Flask-based apps (Flower included) use
+          # SCRIPT_NAME to build self-referential URLs (redirects, static
+          # asset links, form actions) - it must match the external mount
+          # path, same as Flower's own --url_prefix (already correctly
+          # "/flower" via celery.flower.urlPrefix below).
+          proxy_set_header SCRIPT_NAME /flower;
           proxy_pass http://localhost:{{ .Values.containerPorts.http }};
         }
       }

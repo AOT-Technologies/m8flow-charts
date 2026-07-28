@@ -279,7 +279,22 @@ resourcesPreset: "small"
 ##     cpu: 3
 ##     memory: 1024Mi
 ##
-resources: {}
+# Was previously left empty (falling through to Bitnami's "small" preset,
+# resolved via common.resources.preset in resourcesPreset above) - made
+# explicit here to match every other chart's convention in this repo, and
+# because that preset's own template comment states it's "for basic
+# testing and not meant to be used in production". Set to the exact same
+# values the preset was already resolving to, so this is a clarity/
+# consistency fix with no change in actual behavior - revisit the numbers
+# themselves separately if real usage shows Keycloak (a JVM workload)
+# needs more than this.
+resources:
+  limits:
+    cpu: 800m
+    memory: 3Gi
+  requests:
+    cpu: 600m
+    memory: 2560Mi
 ## @section Keycloak StatefulSet parameters
 
 ## @param replicaCount Number of Keycloak replicas to deploy
