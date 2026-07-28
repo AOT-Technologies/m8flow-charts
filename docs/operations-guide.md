@@ -466,6 +466,7 @@ export ALB_GROUP="m8flow-demo"                                                  
 ```bash
 helm dependency build charts/m8flow-redis
 helm install m8flow-redis charts/m8flow-redis -n demo \
+  `# --- Dynamic per-pod EFS volume (efs-demo, NOT efs-demo-static) - isolated, own access point, no existing PVC to reference - see §8 ---` \
   --set persistence.storageClass=efs-demo
 ```
 
@@ -485,6 +486,9 @@ won't allow re-pointing once bound.
 ```bash
 helm dependency build charts/m8flow-minio
 helm install m8flow-minio charts/m8flow-minio -n demo \
+  `# --- No persistence.existingClaim flag here, unlike every other EFS-backed chart in this guide ---` \
+  `# --- The static PVC (minio-data-m8flow-minio-0) is pre-created under the exact name the ---` \
+  `# --- StatefulSet's own volumeClaimTemplates would generate, so it's silently ADOPTED - see §8 ---` \
   --set auth.AdminUsername="$MINIO_ADMIN_USER" \
   --set auth.AdminPassword="$MINIO_ADMIN_PASSWORD" \
   --set fetchUpstream.enabled=false \
@@ -520,6 +524,7 @@ kubectl -n demo run mc-check --rm -i --restart=Never \
 ```bash
 helm dependency build charts/m8flow-nats
 helm install m8flow-nats charts/m8flow-nats -n demo \
+  `# --- EFS-backed persistent storage - requires k8s/efs-shared-volumes.yaml applied first, see §8 ---` \
   --set persistence.enabled=true \
   --set persistence.existingClaim=m8flow-demo-nats-data
 ```
@@ -538,6 +543,7 @@ durability across restarts, but there's no reason to prefer it now.
 ```bash
 helm dependency update charts/m8flow-connector-proxy
 helm install m8flow-connector-proxy charts/m8flow-connector-proxy -n demo \
+  `# --- EFS-backed persistent storage - requires k8s/efs-shared-volumes.yaml applied first, see §8 ---` \
   --set persistence.enabled=true \
   --set persistence.existingClaim=m8flow-demo-smtp-attachments
 ```
@@ -643,6 +649,7 @@ helm install m8flow-backend charts/m8flow-backend -n demo \
   --set-string ingress.annotations."alb\.ingress\.kubernetes\.io/listen-ports"='[{"HTTP":80},{"HTTPS":443}]' \
   --set-string ingress.annotations."alb\.ingress\.kubernetes\.io/group\.name"="$ALB_GROUP" \
   --set-string ingress.annotations."alb\.ingress\.kubernetes\.io/group\.order"="10" \
+  `# --- EFS-backed persistent storage - requires k8s/efs-shared-volumes.yaml applied first, see §8 ---` \
   --set processModels.persistence.enabled=true \
   --set processModels.persistence.existingClaim=m8flow-demo-process-models \
   --set templates.persistence.enabled=true \
@@ -698,6 +705,7 @@ helm install m8flow-nats-consumer charts/m8flow-nats-consumer -n demo \
   --set flask.sessionSecretKey="$SESSION_KEY" \
   --set nats.url="nats://${NATS_USER}:${NATS_PASS}@m8flow-nats:4222" \
   --set spiffworkflow.authConfigs.zero.clientSecret="$OIDC_CLIENT_SECRET" \
+  `# --- EFS-backed persistent storage - requires k8s/efs-shared-volumes.yaml applied first, see §8 ---` \
   --set processModels.persistence.enabled=true \
   --set processModels.persistence.existingClaim=m8flow-demo-process-models \
   --set templates.persistence.enabled=true \
@@ -731,6 +739,7 @@ helm install m8flow-celery-worker charts/m8flow-celery-worker -n demo \
   --set backend.encryptionKey="$ENCRYPTION_KEY" \
   --set flask.sessionSecretKey="$SESSION_KEY" \
   --set nats.url="nats://${NATS_USER}:${NATS_PASS}@m8flow-nats:4222" \
+  `# --- EFS-backed persistent storage - requires k8s/efs-shared-volumes.yaml applied first, see §8 --- (no dedicated persistence.* fields on this chart, so wired via the generic extraVolumes/extraVolumeMounts escape hatch instead)` \
   --set-json 'extraVolumes=[{"name":"process-models","persistentVolumeClaim":{"claimName":"m8flow-demo-process-models"}},{"name":"templates","persistentVolumeClaim":{"claimName":"m8flow-demo-templates"}}]' \
   --set-json 'extraVolumeMounts=[{"name":"process-models","mountPath":"/app/process_models"},{"name":"templates","mountPath":"/app/templates"}]'
 ```
@@ -946,6 +955,7 @@ helm install m8flow-notification-worker charts/m8flow-notification-worker -n dem
   --set flask.sessionSecretKey="$SESSION_KEY" \
   --set nats.url="nats://${NATS_USER}:${NATS_PASS}@m8flow-nats:4222" \
   --set spiffworkflow.authConfigs.zero.clientSecret="$OIDC_CLIENT_SECRET" \
+  `# --- EFS-backed persistent storage - requires k8s/efs-shared-volumes.yaml applied first, see §8 --- (single dedicated PVC, split via subPath - see below)` \
   --set processModels.persistence.enabled=true \
   --set processModels.persistence.existingClaim=m8flow-demo-notification-worker-data \
   --set-string processModels.persistence.subPath=process_models \
@@ -993,6 +1003,7 @@ not a Kubernetes Secret this repo manages.
 ```bash
 helm dependency build charts/m8flow-nats-ui
 helm install m8flow-nats-ui charts/m8flow-nats-ui -n demo \
+  `# --- EFS-backed persistent storage - requires k8s/efs-shared-volumes.yaml applied first, see §8 ---` \
   --set persistence.enabled=true \
   --set persistence.existingClaim=m8flow-demo-nats-ui-data
 ```
@@ -1076,6 +1087,8 @@ above looks unnecessary, it's explained here.
 | `m8flow-connector-proxy` | `smtp-attachments` volume mount was hardcoded to `/app/data/email_attachments` with `subPath: email_attachments` — didn't match `smtp.AttachmentsUserAccessDir` (the app's own configured expectation, `/email_attachments`) at all, and `persistence.existingClaim` defaulted empty, meaning the chart's Deployment template fell through to a `volumeClaimTemplates` block — a StatefulSet-only field silently ignored on a Deployment (same known bug class as `m8flow-nats`/`-nats-consumer`/`-backend` before their earlier fixes). Two independent bugs stacked on top of each other, both invisible while `persistence.enabled` effectively never resulted in real storage regardless of its value. | Fixed the mount path to `/email_attachments` (no `subPath` — same reasoning as above), and set `persistence.existingClaim` to bypass the broken `volumeClaimTemplates` branch entirely, matching the established fix pattern. |
 | `m8flow-backend`, `m8flow-celery-worker`, `m8flow-nats-consumer` | The most severe bug of this whole EFS pass, and the one that slipped past an earlier "verified working" check: after removing `subPath` (row above), the `process-models`/`templates` volume mounts landed at `/app/data/process_models`/`/app/data/templates` (backend, celery-worker) — but the *app's own* configured read/write path (`backend.bpmnSpecAbsoluteDir`, `templates.storageDir`) was `/app/process_models`/`/app/templates`, a completely different directory one level up. The earlier write-then-read test (§8) wrote directly into the *mount point* and confirmed the three pods could see each other's files there — which proved the **mount** worked, but never proved the **app** actually used that mount, since the app was configured to read/write somewhere else on the same container's local filesystem instead. `m8flow-nats-consumer` had a related but different mismatch (`templates.storageDir` defaulted to `/data/templates`, not matching its own `/app/templates` mount either). Caught only because the user cross-referenced the live QA ECS task definitions' actual container mount paths against these charts, not from any runtime error — a wrong-but-mounted path silently just means the app reads/writes its own ephemeral local directory, which "works" with no error of any kind. | Changed `m8flow-backend`'s and `m8flow-nats-consumer`'s `templates/deployment.yaml` volume mounts, and `m8flow-celery-worker`'s `extraVolumeMounts` in `values.yaml`, to `/app/process_models`/`/app/templates` — matching each app's own configured path exactly, not just matching each other. Re-verified with a fresh write-from-one/read-from-others test at the corrected paths (the original test's *shared-mount* result still held; only the *app-uses-the-mount* half needed re-proving). **Lesson: a shared-volume test must write through the app's actual configured path, not just any arbitrary point under the mount — otherwise it only proves the mount, not the wiring.** |
 | `m8flow-notification-worker` | `backend.bpmnSpecAbsoluteDir` defaulted to `/app/process_models`, but this chart's own `process-models` volume is mounted at `/data/process_models` (matching the ECS reference) — same mismatch class as the row above, not caught earlier because this chart's persistence was still off (`emptyDir`) at that point. | Changed default to `/data/process_models`, matching the chart's own mount path. |
+| `m8flow-backend` | "Platform admin sign in" (a separate login path targeting Keycloak's **master** realm, distinct from the normal `m8flow`-realm user login) failed with Keycloak's `Invalid parameter: redirect_uri`. Root cause: `spiffworkflow.authConfigs.one.clientId` defaulted to `"admin-cli"` — Keycloak's built-in CLI client, which has no `redirectUris` configured for any app domain (it's meant for direct token grants, not browser redirects). The client that actually should be used (`m8flow-backend`, correctly configured in master with this domain's redirect URI) is normally created by `m8flow-backend/bin/ensure_keycloak_master_super_admin.sh` — but that script is wired up **only** in the app repo's local `docker-compose.yml`, never invoked anywhere in this Kubernetes deployment, so that client never existed here at all. | Changed the default to `"m8flow-backend"`, added an auto-generated client secret (`common.secrets.passwords.manage`, same pattern as celery-flower's basic-auth password), and added a new `post-install,post-upgrade` Helm hook Job (`templates/master-admin-client-sync-job.yaml`, `masterAdminClientSync.enabled`) that creates/updates that client in the master realm via Keycloak's Admin REST API — mirrors the docker-compose script's client-provisioning logic (reimplemented via `curl`/`jq` since the Job container has no `kcadm.sh`), same category of fix as the existing tenant-sync Job. Verified live: the client now exists with the correct `redirectUris`, and the auth endpoint returns the real login form instead of the error page. |
+| `m8flow-backend` | Logging in via "Platform admin sign in" (once the row above was fixed) then failed every API call with `NotAuthorizedError` — login succeeded, but authorization is a separate check the app makes against a `super-admin` realm role it expects in the JWT's `roles` claim. That role didn't exist, the newly-created master-realm client had no protocol mapper putting realm roles into the token at all, and the `super-admin` user (already created independently by `m8flow-iam`'s own baked-in Keycloak entrypoint, with Keycloak's own `admin`/`create-realm` roles) was never granted this separate, app-specific role. | Extended `master-admin-client-sync-job.yaml` to also: create the `super-admin` realm role if missing, add a `roles` protocol mapper (`oidc-usermodel-realm-role-mapper`) to the client so realm roles actually appear in the token, and assign the role to the super-admin user — all idempotent, mirroring the equivalent steps in the same docker-compose-only script. Added `keycloak.superAdminUser` (auto-detected from `m8flow-iam`'s Secret, same pattern as `adminUser`/`adminPassword`) so the Job knows which username to grant the role to. Verified by decoding a real access token — its `roles` claim now includes `super-admin`. |
 
 ---
 
@@ -1831,6 +1844,24 @@ kubectl get secret m8flow-iam -n demo -o jsonpath='{.data.KEYCLOAK_ADMIN_PASSWOR
 kubectl get secret m8flow-iam -n demo -o jsonpath='{.data.KEYCLOAK_SUPER_ADMIN_USER}' | base64 -d
 kubectl get secret m8flow-iam -n demo -o jsonpath='{.data.KEYCLOAK_SUPER_ADMIN_PASSWORD}' | base64 -d
 ```
+
+**"Platform admin sign in" (the frontend's separate master-realm login
+button) — confirmed working end to end** with the credentials above, as of
+this pass. It previously failed two ways in sequence, both fixed (§6):
+first `Invalid parameter: redirect_uri` (the master-realm OIDC client this
+flow needs didn't exist in this deployment at all), then, once that was
+fixed, `NotAuthorizedError` on every API call (the `super-admin` realm role
+wasn't being granted/wasn't reaching the token). Both are now handled by
+`m8flow-backend`'s `masterAdminClientSync` Helm hook Job — automatic on
+every install/upgrade, no manual step. **Worth flagging to the app/dev
+team**: this Job reimplements (via Keycloak's Admin REST API) the same
+client/role provisioning logic already written, in bash against
+`kcadm.sh`, in `m8flow-backend/bin/ensure_keycloak_master_super_admin.sh`
+— but that script is only ever invoked from the app repo's local
+`docker-compose.yml`, never packaged anywhere this chart could reuse
+directly. There are now two independent implementations of the same
+logic; if the dev team ever changes what that client/role setup needs,
+only their copy updates automatically.
 
 **MinIO console**: not exposed outside the cluster either — `ClusterIP`
 only (ports 9000 API / 9001 console). `kubectl port-forward -n demo

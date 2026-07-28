@@ -6,6 +6,17 @@ replicaCount: 1
 ## Idempotent and safe to leave on for every upgrade: it's a no-op once synced.
 tenantSync:
   enabled: true
+## @param masterAdminClientSync.enabled Run a post-install/post-upgrade Job that
+## creates/updates the OIDC client "Platform admin sign in" authenticates as
+## (spiffworkflow.authConfigs.one.clientId) in Keycloak's master realm, with
+## redirectUris matching this environment's real domain. Without this, that
+## client never exists at all (it's only ever created by m8flow's local
+## docker-compose dev script, never in this Kubernetes deployment), so the
+## flow fails with Keycloak's "Invalid parameter: redirect_uri" error - see
+## docs/operations-guide.md §6 for the full explanation. Idempotent - safe to
+## leave on for every upgrade, it's a no-op once the client matches.
+masterAdminClientSync:
+  enabled: true
 image:
   registry: docker.io
   repository: m8flow/m8flow-backend
@@ -684,6 +695,12 @@ keycloak:
   hostname: ""
   adminUser: ""
   adminPassword: ""
+  # The master-realm "Platform admin sign in" account (not the Keycloak
+  # bootstrap admin above) - auto-detected from m8flow-iam's own Secret the
+  # same way adminUser/adminPassword are, if not set explicitly. Used only by
+  # masterAdminClientSync to grant this account the app's own "super-admin"
+  # realm role (see docs/operations-guide.md §6) - never used for login itself.
+  superAdminUser: ""
 
 redis:
   # Default matches the m8flow-redis chart's own release/service name in
@@ -727,8 +744,19 @@ spiffworkflow:
       identifier: master
       uri: ""
       internalUri: ""
-      # "admin-cli" is Keycloak's own built-in client in the master realm -
-      # always exists, not environment-specific, no reason to require it.
-      clientId: "admin-cli"
+      # NOT "admin-cli" (Keycloak's built-in CLI client) - that client has no
+      # redirectUris configured at all, so the browser-based "Platform admin
+      # sign in" flow (an authorization-code redirect, not a CLI token grant)
+      # fails with "Invalid parameter: redirect_uri". This value must instead
+      # match a real, confidential client that actually exists in the master
+      # realm with this environment's domain in its redirectUris - the
+      # masterAdminClientSync Job (below) creates/maintains exactly that
+      # client under this same clientId. Don't change one without the other.
+      clientId: "m8flow-backend"
+      # Auto-generated and preserved via common.secrets.passwords.manage in
+      # secrets.yaml (same pattern as celery-flower's basic-auth password) -
+      # this is a *different* Keycloak client object than the m8flow-realm
+      # one authConfigs.zero uses (same clientId string, different realm),
+      # so it needs its own independent secret, not backend.openIdClientSecretKey.
       clientSecret: ""
   
