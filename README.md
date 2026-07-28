@@ -83,7 +83,7 @@ required value: `docs/operations-guide.md` §5):
 6. **`m8flow-mcp-server-service`** — standalone, needs the Keycloak client secret backend uses
 7. **`m8flow-frontend`** — install last; its ALB rule must sort after backend's and iam's more specific paths (operations guide §5's frontend section explains why)
 
-## Current status in `demo` (as of 2026-07-27)
+## Current status in `demo` (as of 2026-07-28)
 
 **Every chart in this repo is deployed and healthy (13 releases), login
 through the real domain (`https://demo.m8flow.ai/`) works end to end, and
@@ -99,6 +99,78 @@ URLs, an nginx sidecar clobbering the ALB's `X-Forwarded-Proto` header, and
 an ALB routing gap caused by a `helm upgrade --reuse-values` gotcha) — is
 also in §6, with the troubleshooting symptoms it produces in §9.
 
+**2026-07-28**: `m8flow-celery-flower` and `m8flow-mcp-server-service` are
+now exposed externally at `https://demo.m8flow.ai/flower/` and `/mcp/`
+respectively — getting there found and fixed 4 more real bugs (never
+caught before since neither component had a working external ingress
+until now): an undefined `common.ingress.supportsPathType` helper present
+in **8 charts** (same class as the earlier `supportsIngressClassname`
+bug), a hardcoded-wrong nginx `SCRIPT_NAME` on celery-flower, Flower's own
+URL-prefix config being wired into the chart but never actually consumed
+anywhere, and Flower's basic-auth credential living in a plaintext
+ConfigMap instead of a Secret. Also confirmed `cluster-autoscaler` is
+correctly installed and functioning (verified via its own logs — properly
+evaluating scale-up/down, just floor-blocked at the node group's
+`min_size=3`), did a full audit of what uses RDS vs EFS and how EFS
+mounting/access-points actually work (§8), and made `m8flow-iam`'s
+resource limits explicit instead of silently inheriting a preset whose
+own docs say it's "not meant to be used in production." Full detail in
+`docs/operations-guide.md` §6/§8/§13.
+
+**2026-07-28, same day**: audited the old ECS reference deployment's EFS
+mounts against what this repo actually persists and found `m8flow-backend`,
+`m8flow-celery-worker`, `m8flow-nats-consumer` (process_models/templates)
+and `m8flow-connector-proxy` (smtp_attachments) were all running on
+ephemeral storage — real data (uploaded process models, email attachments)
+was being silently lost on every pod restart. Added a second EFS
+StorageClass (`efs-demo-static`, static provisioning against 4 new named,
+Terraform-managed access points — `m8flow-deployment/k8s/efs-shared-
+volumes.yaml`) alongside the existing dynamic one (`efs-demo`, kept for
+`m8flow-redis`, the only thing that still needs a private, isolated
+volume). Migrated `m8flow-minio` onto it too. Fixing this for real
+surfaced 3 more genuine, previously invisible bugs: `m8flow-backend`'s
+shared volume mounts were attached to its **nginx sidecar**, not the app
+container; `m8flow-backend`/`m8flow-celery-worker` used a `subPath` their
+shared PVC-mate `m8flow-nats-consumer` didn't, which — since all three are
+supposed to see the same files — meant they'd never actually have; and
+`m8flow-connector-proxy`'s mount path didn't match what the app itself
+was configured to read from at all. All fixed, all verified with a real
+cross-component write-then-read test, not just template review. Also
+cleaned up 7 orphaned EFS access points + PVs left behind by earlier
+reinstalls. Full writeup in `docs/operations-guide.md` §6/§8.
+
+**2026-07-28, later same day**: cross-referenced the QA ECS reference
+deployment's actual task-definition mount points directly and found two
+more gaps. First, the shared `process_models`/`templates` mounts fixed
+earlier that same day were themselves still wrong — `m8flow-backend`/
+`m8flow-celery-worker`/`m8flow-nats-consumer` mounted at
+`/app/data/process_models`/`/app/data/templates`, but each app is actually
+*configured* to read/write `/app/process_models`/`/app/templates` — one
+directory level off. The earlier "verified working" cross-pod write test
+had proven the mount was shared, but never proven the app used it, since
+it wrote directly into the mount point rather than through the app's own
+configured path. Fixed and re-verified at the correct paths. Second, three
+access points present in the ECS reference were missing here entirely —
+`nats_data`, `nats_ui_data`, `notification_worker_data` — because
+`m8flow-nats`/`m8flow-nats-ui` still ran on ephemeral `emptyDir` and
+`m8flow-notification-worker` had no persistence wired at all. Added all
+three to Terraform (`m8flow-deployment/envs/shared/main.tf`) and to
+`k8s/efs-shared-volumes.yaml`, then wired them in — which surfaced a real
+chart bug along the way: `m8flow-nats`'s (and identically,
+`m8flow-nats-ui`'s) `volumeClaimTemplates` guard checked
+`persistence.enabled` alone without also checking `(not
+persistence.existingClaim)`, so the block still rendered (empty, but still
+present — invalid on a Deployment either way) even with `existingClaim`
+set specifically to avoid it; properly fixed rather than left as the
+disabled-persistence workaround. `m8flow-notification-worker` needed a
+different pattern — one dedicated access point covering two mount paths
+(`/data/process_models`, `/data/templates`) — wired as a single PVC
+mounted twice with different `subPath` values, and its own
+`bpmnSpecAbsoluteDir` corrected to match. All three verified live with
+real write/mount tests, not just "pod is Running." Full writeup, plus new
+foundational "what is EFS/RDS and how they're used here" sections, in
+`docs/operations-guide.md` §6/§8.
+
 | Release | Status | Notes |
 |---|---|---|
 | `m8flow-redis` | ✅ healthy | |
@@ -113,7 +185,7 @@ also in §6, with the troubleshooting symptoms it produces in §9.
 | `m8flow-celery-flower` | ✅ healthy | Connected to `redis://m8flow-redis:6379/0`, sees all registered celery tasks. Had the same class of wrong-hostname bug as celery-worker (`keycloak:8080`, `redis`, `minio:9000` instead of the real `m8flow-*` service names) |
 | `m8flow-notification-worker` | ✅ healthy | Not a separate service — reuses the `m8flow-backend` image, just runs `notification_worker.py` instead of `consumer.py`. New chart, cloned from `m8flow-nats-consumer`'s. Needed a newer image tag (`1.0.6-rc` — the file doesn't exist in any older tag) and its own DB migration pass (a table its code needs didn't exist yet) — see operations guide §5/§7 |
 | `m8flow-mcp-server-service` | ✅ healthy | `GET /health` → 200 on first try. Genuinely new standalone chart (own app, own Dockerfile, own image — `docker.io/m8flow/mcp-server`, not `m8flow/m8flow-mcp` as the app repo's local dev docker-compose might suggest), built from `m8flow-connector-proxy`'s shape. Not exposed externally yet |
-| `m8flow-nats-ui` | ✅ healthy | NATS monitoring UI (`nats-nui/nui`). No deploy-time NATS config needed — connections are added through its own web UI, stored in its own local database. Same `volumeClaimTemplates`-on-Deployment bug as the other charts (never hit before since this one was never installed); worked around the same way, `persistence.enabled=false`. Not exposed externally — `kubectl port-forward` for now, same as MinIO console/Keycloak admin console. |
+| `m8flow-nats-ui` | ✅ healthy | NATS monitoring UI (`nats-nui/nui`). No deploy-time NATS config needed — connections are added through its own web UI, stored in its own local database, now backed by a dedicated EFS volume (`/db`) so saved connections survive a pod restart. Not exposed externally — `kubectl port-forward` for now, same as MinIO console/Keycloak admin console. |
 
 **Every chart in this repo is now deployed and healthy** — 13 releases (every
 chart except `m8flow-postgresql`, deliberately unused, see "Repo layout"

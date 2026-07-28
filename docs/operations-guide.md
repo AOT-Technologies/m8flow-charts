@@ -15,9 +15,7 @@ run, not just written.
 ## 1. What this repo is, and what it isn't
 
 This repo deploys **application workloads** onto an EKS cluster that already
-exists. It does not create AWS resources — that's `m8flow-deployment`
-(Terraform, branch `eks-infra`). It does not build container images — that's
-`m8flow` (the app source repo, which publishes to `docker.io/m8flow/*`).
+exists. It does not create AWS resources. It does not build container images.
 
 Given that split:
 - If a `helm install` fails with a Kubernetes API error (invalid field,
@@ -28,9 +26,6 @@ Given that split:
   error (a Python traceback, a missing system library) — that's `m8flow`'s
   problem, the image itself needs a fix. This repo can't work around a
   broken image with Helm values.
-
-All three of these categories showed up during the first real deployment
-pass (2026-07-27) — see §6 and §7 for exactly which.
 
 ---
 
@@ -44,11 +39,11 @@ pass (2026-07-27) — see §6 and §7 for exactly which.
 | RDS master password | AWS Secrets Manager — `terraform output -raw rds_master_user_secret_arn` from `m8flow-deployment/envs/shared`, then `aws secretsmanager get-secret-value` |
 | Storage class that actually works | `efs-demo` (EFS-backed, dynamic provisioning) |
 | Storage class that does NOT work | `gp2` — exists as a StorageClass object but has no EBS CSI driver behind it; any PVC using it hangs `Pending` forever. See §8. |
-| Docker org | `docker.io/m8flow/*` — public, 7 repos: `m8flow-backend`, `m8flow-frontend`, `m8flow-keycloak` *(not `keycloak`!)*, `m8flow-connector-proxy`, `mcp-server`, `common`, `m8flow-python-base` |
+| Docker org | `docker.io/m8flow/*` — public, 7 repos: `m8flow-backend`, `m8flow-frontend`, `m8flow-keycloak`, `m8flow-connector-proxy`, `mcp-server`, `common`, `m8flow-python-base` |
 
-As of 2026-07-27 (fourth pass, same day): **every component with a chart is
+As of 2026-07-28: **every component with a chart is
 deployed and healthy** (13 releases — every chart in this repo except
-`m8flow-postgresql`, deliberately unused, see §1), **and login through the
+`m8flow-postgresql`, deliberately unused), **and login through the
 real domain (`https://demo.m8flow.ai/`) works end to end** —
 `m8flow-redis`, `m8flow-minio`, `m8flow-nats`, `m8flow-nats-ui`,
 `m8flow-connector-proxy`, `m8flow-backend`, `m8flow-celery-worker`,
@@ -58,15 +53,12 @@ real domain (`https://demo.m8flow.ai/`) works end to end** —
 real, provisioned AWS ALB (`k8s-m8flowdemo-...`) with working path-based
 routing (`/api/*` → backend, `/realms/*` + `/admin/*` + `/resources/*` +
 `/robots.txt` → Keycloak, `/*` → frontend), verified with actual browser
-traffic — not just in-cluster Service calls. `jira-mcp` and `n8n` have no
-chart, image, or source anywhere in any of this project's three repos —
-nothing to deploy against; not a gap in this repo.
+traffic. `jira-mcp` and `n8n` have no chart, image, or source anywhere in
+any of this project's three repos — nothing to deploy against; not a gap in this repo.
 
-Secrets (§4) also got a durable home this pass — AWS Secrets Manager,
-managed as a Terraform-owned container in `m8flow-deployment`, populated
-from the already-live values (no rotation). This was previously the single
-biggest operational risk called out in this doc; see §4 for the current
-state and §13 for the updated risk assessment.
+Secrets (§4) also got a durable home — AWS Secrets Manager,
+managed as a Terraform-owned container in `m8flow-deployment` repository, populated
+from the already-live values (no rotation).
 
 This pass fixed a genuine, 4-bug chain that broke the OAuth login flow
 end to end (`SecurityException: Disallowed protocol` → 502 → an ALB
@@ -76,7 +68,7 @@ now baked into chart *defaults*, not just live `--set` overrides — a fresh
 `helm install` of every chart in this repo, following §5 exactly, should
 reach this same working state without hitting any of them again.
 
-**A follow-up pass (same day) went further**, after a real login surfaced
+**A follow-up pass went further**, after a real login surfaced
 two more issues (`401 invalid_tenant`, then a `500` on
 `KEYCLOAK_ADMIN_PASSWORD ... must be set for realm creation`) — see §6 for
 both root causes. Rather than just fixing the two immediate bugs, this
@@ -90,14 +82,6 @@ first pass), the intent is that a fresh install now either **works** or
 **fails immediately with a specific, actionable error** — never deploys
 silently broken and fails later at first real use, which is what every bug
 found across both passes actually looked like before being fixed.
-
-**Honest scope of that claim:** this covers `m8flow-charts` — the Helm
-layer. It does not cover `m8flow-deployment` (the Terraform that
-provisions the EKS cluster, RDS, ALB controller, IAM roles, etc. these
-charts run on top of) — that repo hasn't been audited this session for the
-equivalent property ("does a fresh clone provision the infra without
-manual fixes"). Don't assume it's equally flawless without checking; see
-§11.
 
 Releases currently installed in `demo`, and their real health, as of last
 verification — this will go stale, treat it as a snapshot:
@@ -136,7 +120,7 @@ exact same library version).
 
 ## 4. Secrets — durable home, and how to fetch them
 
-**As of 2026-07-27, this is done.** Every app-level secret that previously
+Every app-level secret that previously
 only existed in local scratchpad files and live Kubernetes Secrets now also
 lives in AWS Secrets Manager, in `m8flow-deployment` (Terraform), following
 the exact same split already used for the RDS master password
@@ -150,7 +134,7 @@ One consolidated JSON secret, not one-per-value (cheaper, one fetch instead
 of many):
 
 ```bash
-SECRET_ARN=$(cd ../m8flow-deployment/envs/shared && terraform output -raw app_secrets_arn)
+SECRET_ARN=$(cd m8flow-deployment/envs/shared && terraform output -raw app_secrets_arn)
 aws secretsmanager get-secret-value --secret-id "$SECRET_ARN" --region ca-central-1 \
   --query SecretString --output text > /tmp/m8flow-app-secrets.json
 # then, per value:
@@ -449,11 +433,22 @@ can point them at the exact same secret values. Frontend needs backend and
 iam's ingress rules to exist first for correct ALB rule priority (`§5`'s
 frontend section explains why).
 
-Recommended order: **redis → minio → nats → nats-ui → connector-proxy →
-iam → backend → (nats-consumer, celery-worker, celery-flower,
+Recommended order: **`kubectl apply -f m8flow-deployment/k8s/efs-shared-
+volumes.yaml` → redis → minio → nats → nats-ui → connector-proxy → iam →
+backend → (nats-consumer, celery-worker, celery-flower,
 notification-worker, mcp-server-service, in any order) → frontend**.
 `nats-ui` has no dependencies (like redis/minio/nats) — its position in
 this order is arbitrary, listed near nats only for readability.
+
+**The `efs-shared-volumes.yaml` apply must come first** — it creates the
+`efs-demo-static` StorageClass and the static PVs/PVCs that
+`m8flow-minio`, `m8flow-backend`, `m8flow-celery-worker`, `m8flow-nats-
+consumer`, and `m8flow-connector-proxy` all bind to via
+`existingClaim`/`extraVolumes` (§8 has the full architecture and why). The
+file lives in `m8flow-deployment`, not this repo, since it references
+Terraform-managed EFS access point IDs (`m8flow-deployment/envs/shared`'s
+`terraform output efs_access_points`) — confirm those IDs haven't changed
+before reapplying after any EFS Terraform change.
 
 The commands below assume a real domain and ACM cert already exist (§12
 covers setting that up once, via Terraform/ACM/Route53 — it's a
@@ -476,10 +471,20 @@ helm install m8flow-redis charts/m8flow-redis -n demo \
 
 ### minio
 
+**Apply `k8s/efs-shared-volumes.yaml` (from `m8flow-deployment`) first** —
+this chart no longer manages its own dynamically-provisioned PVC. Its
+StatefulSet's `volumeClaimTemplates` entry generates the name
+`minio-data-m8flow-minio-0`; that exact name already exists as a static
+PVC (bound to the `efs-demo-static` StorageClass's named `data` access
+point, §8) once that file is applied, so the StatefulSet controller
+adopts it instead of provisioning a new one — **don't** pass
+`persistence.storageClass=efs-demo` anymore, that would try to bind a
+*different* (dynamically-provisioned) volume under a name Kubernetes
+won't allow re-pointing once bound.
+
 ```bash
 helm dependency build charts/m8flow-minio
 helm install m8flow-minio charts/m8flow-minio -n demo \
-  --set persistence.storageClass=efs-demo \
   --set auth.AdminUsername="$MINIO_ADMIN_USER" \
   --set auth.AdminPassword="$MINIO_ADMIN_PASSWORD" \
   --set fetchUpstream.enabled=false \
@@ -496,8 +501,12 @@ you out of buckets/data the existing admin account already owns).
 
 The five `.enabled=false` flags are load-bearing, not optional cleanup — see
 §6, they fail on every fresh install as shipped. `mcInitJob` (bucket
-creation) is the one sync job that's actually self-contained; leave it on.
-Verify buckets landed:
+creation) is the one sync job that's actually self-contained; leave it on
+— it's also what (re-)creates the two buckets if you're migrating an
+existing install onto the new static PVC rather than installing fresh
+(migrating means a genuinely empty volume underneath, so the buckets
+need to be created again — MinIO's bucket metadata lives on the data
+volume itself, not anywhere else). Verify buckets landed:
 
 ```bash
 kubectl -n demo run mc-check --rm -i --restart=Never \
@@ -511,23 +520,33 @@ kubectl -n demo run mc-check --rm -i --restart=Never \
 ```bash
 helm dependency build charts/m8flow-nats
 helm install m8flow-nats charts/m8flow-nats -n demo \
-  --set persistence.enabled=false
+  --set persistence.enabled=true \
+  --set persistence.existingClaim=m8flow-demo-nats-data
 ```
 
-`persistence.enabled=false` works around the `volumeClaimTemplates`-on-a-
-Deployment bug (§6) — falls back to `emptyDir`, which is fine for a message
-broker whose durability guarantees don't extend past this being a `demo`
-environment anyway. If NATS message durability across pod restarts actually
-matters later, that needs a real structural fix (turn it into a
-StatefulSet), not just re-enabling this flag.
+`persistence.existingClaim` binds to the dedicated, statically-provisioned
+`nats_data` EFS volume (§8 — requires `k8s/efs-shared-volumes.yaml` applied
+first), mounted at `/data/nats`, matching the ECS reference. This also
+sidesteps the `volumeClaimTemplates`-on-a-Deployment bug (§6) entirely —
+setting `existingClaim` now correctly skips that block instead of hitting
+the invalid-field error. `persistence.enabled=false` (this chart's original
+workaround, `emptyDir`) still works if you deliberately don't want message
+durability across restarts, but there's no reason to prefer it now.
 
 ### connector-proxy
 
 ```bash
 helm dependency update charts/m8flow-connector-proxy
 helm install m8flow-connector-proxy charts/m8flow-connector-proxy -n demo \
-  --set persistence.enabled=false
+  --set persistence.enabled=true \
+  --set persistence.existingClaim=m8flow-demo-smtp-attachments
 ```
+
+`persistence.existingClaim` binds to the shared, statically-provisioned
+`smtp_attachments` EFS volume (§8 — requires `k8s/efs-shared-volumes.yaml`
+applied first). `persistence.enabled=false` (this chart's old install
+command) genuinely worked, just meant email attachments never survived a
+pod restart — don't go back to it without a reason.
 
 ### iam (Keycloak)
 
@@ -623,14 +642,25 @@ helm install m8flow-backend charts/m8flow-backend -n demo \
   --set-string ingress.annotations."alb\.ingress\.kubernetes\.io/ssl-redirect"="443" \
   --set-string ingress.annotations."alb\.ingress\.kubernetes\.io/listen-ports"='[{"HTTP":80},{"HTTPS":443}]' \
   --set-string ingress.annotations."alb\.ingress\.kubernetes\.io/group\.name"="$ALB_GROUP" \
-  --set-string ingress.annotations."alb\.ingress\.kubernetes\.io/group\.order"="10"
+  --set-string ingress.annotations."alb\.ingress\.kubernetes\.io/group\.order"="10" \
+  --set processModels.persistence.enabled=true \
+  --set processModels.persistence.existingClaim=m8flow-demo-process-models \
+  --set templates.persistence.enabled=true \
+  --set templates.persistence.existingClaim=m8flow-demo-templates
 ```
+
+`processModels`/`templates.persistence.existingClaim` require `k8s/efs-
+shared-volumes.yaml` (from `m8flow-deployment`) applied first — bind to
+the same shared, statically-provisioned EFS volumes `m8flow-celery-worker`
+and `m8flow-nats-consumer` also mount, so all three see the same files
+(§8). Without them, this chart's own default (`processModels.persistence.
+enabled`/`templates.persistence.enabled` = `false`) still works, it just
+means an ephemeral, private-to-this-pod copy — not shared, not durable.
 
 Not shown above because they already have correct working defaults (§6):
 `redis.host` (`m8flow-redis`), `minio.endpoint` (`http://m8flow-minio:9000`),
-`ingress.path` (`/api/*`), `processModels.persistence.enabled`/
-`templates.persistence.enabled` (`false`), and — as long as `m8flow-iam`
-was installed first, under that exact release name — `keycloak.adminUser`/
+`ingress.path` (`/api/*`), and — as long as `m8flow-iam` was installed
+first, under that exact release name — `keycloak.adminUser`/
 `adminPassword` (auto-detected, §4a).
 
 This also fires the tenant-sync hook Job automatically (§4b) — no
@@ -667,12 +697,18 @@ helm install m8flow-nats-consumer charts/m8flow-nats-consumer -n demo \
   --set backend.encryptionKey="$ENCRYPTION_KEY" \
   --set flask.sessionSecretKey="$SESSION_KEY" \
   --set nats.url="nats://${NATS_USER}:${NATS_PASS}@m8flow-nats:4222" \
-  --set spiffworkflow.authConfigs.zero.clientSecret="$OIDC_CLIENT_SECRET"
+  --set spiffworkflow.authConfigs.zero.clientSecret="$OIDC_CLIENT_SECRET" \
+  --set processModels.persistence.enabled=true \
+  --set processModels.persistence.existingClaim=m8flow-demo-process-models \
+  --set templates.persistence.enabled=true \
+  --set templates.persistence.existingClaim=m8flow-demo-templates
 ```
 
-`nats.subject`/`nats.streamName`/`nats.dedupTTL`/`redis.host` and
-`processModels.persistence.enabled`/`templates.persistence.enabled` all
-have correct working defaults now (§6) and don't need overriding.
+`nats.subject`/`nats.streamName`/`nats.dedupTTL`/`redis.host` all have
+correct working defaults now (§6) and don't need overriding.
+`processModels`/`templates.persistence.existingClaim` bind to the same
+shared EFS volumes `m8flow-backend`/`m8flow-celery-worker` mount — see the
+identical note in `m8flow-backend`'s section above and §8.
 
 Confirmed healthy (connects, creates its JetStream stream and durable
 consumer, "Consumer loop started").
@@ -694,8 +730,21 @@ helm install m8flow-celery-worker charts/m8flow-celery-worker -n demo \
   --set database.uri="postgresql://postgres:${RDS_PW_ENC}@m8flow-postgres.ccizdidwz3tj.ca-central-1.rds.amazonaws.com:5432/m8flow" \
   --set backend.encryptionKey="$ENCRYPTION_KEY" \
   --set flask.sessionSecretKey="$SESSION_KEY" \
-  --set nats.url="nats://${NATS_USER}:${NATS_PASS}@m8flow-nats:4222"
+  --set nats.url="nats://${NATS_USER}:${NATS_PASS}@m8flow-nats:4222" \
+  --set-json 'extraVolumes=[{"name":"process-models","persistentVolumeClaim":{"claimName":"m8flow-demo-process-models"}},{"name":"templates","persistentVolumeClaim":{"claimName":"m8flow-demo-templates"}}]' \
+  --set-json 'extraVolumeMounts=[{"name":"process-models","mountPath":"/app/process_models"},{"name":"templates","mountPath":"/app/templates"}]'
 ```
+
+This chart doesn't have dedicated `processModels`/`templates` persistence
+fields the way `m8flow-backend`/`m8flow-nats-consumer` do (already
+defaults to the right claim names/mount paths via `extraVolumes`/
+`extraVolumeMounts` — shown explicitly here only because `--set-json`
+values are exactly the kind `helm upgrade --reuse-values` silently drops
+on a later upgrade if not re-specified, see the `--reuse-values` entry in
+§9). Mount paths must match `/app/process_models`/`/app/templates` exactly
+— not `/app/data/process_models`/`/app/data/templates` — to match what the
+app itself is actually configured to read from (§6's mount-path-mismatch
+bug).
 
 `redis.host`/`minio.endpoint` already have correct working defaults.
 
@@ -754,10 +803,34 @@ and replacing everything connector-proxy-specific.
 ```bash
 helm dependency update charts/m8flow-mcp-server-service
 helm install m8flow-mcp-server-service charts/m8flow-mcp-server-service -n demo \
-  --set mcp.keycloak.clientSecret="$OIDC_CLIENT_SECRET"
+  --set mcp.keycloak.clientSecret="$OIDC_CLIENT_SECRET" \
+  --set ingress.ingressClassName=alb \
+  --set ingress.hostname="$DOMAIN" \
+  --set-string ingress.annotations."alb\.ingress\.kubernetes\.io/scheme"=internet-facing \
+  --set-string ingress.annotations."alb\.ingress\.kubernetes\.io/target-type"=ip \
+  --set-string ingress.annotations."alb\.ingress\.kubernetes\.io/certificate-arn"="$CERT_ARN" \
+  --set-string ingress.annotations."alb\.ingress\.kubernetes\.io/ssl-redirect"="443" \
+  --set-string ingress.annotations."alb\.ingress\.kubernetes\.io/listen-ports"='[{"HTTP":80},{"HTTPS":443}]' \
+  --set-string ingress.annotations."alb\.ingress\.kubernetes\.io/group\.name"="$ALB_GROUP" \
+  --set-string ingress.annotations."alb\.ingress\.kubernetes\.io/group\.order"="40" \
+  --set mcp.oidc.baseUrl="https://$DOMAIN/mcp" \
+  --set mcp.oidc.issuerUrl="https://$DOMAIN/realms/m8flow"
 ```
 
+**As of this pass, exposed externally at `https://demo.m8flow.ai/mcp/*`** —
+`ingress.enabled` now defaults `true` and `ingress.path` defaults to
+`/mcp/*` (was `false`/`/` — see §6). The `/mcp` prefix isn't arbitrary:
+the app itself is written expecting to be served under `/mcp` (it
+registers `/mcp/health` as an alias alongside bare `/health` in its own
+route table — confirmed by reading `m8flow-mcp/src/main.py`), so no
+nginx/SCRIPT_NAME prefix-stripping layer is needed here, unlike backend/
+celery-flower. Verified live: `curl https://demo.m8flow.ai/mcp/health` →
+`{"status":"healthy",...}`.
+
 `mcp.m8flowApiUrl` already defaults to the correct `http://m8flow-backend:8000`.
+`mcp.oidc.baseUrl`/`issuerUrl` are now set to real values above, closing
+the gap noted below (browser-based OIDC login should work through the new
+external ingress; static bearer token and ROPC remain available too).
 
 `mcp.keycloak.clientSecret` **must match Keycloak's actual configured
 secret for the `m8flow-backend` client** (this MCP server authenticates
@@ -782,21 +855,16 @@ hardcoded OIDC fallback), so no new exposure resulted that time — but
 don't assume that'll always be true. Redirect to a file you control
 instead of letting it print to a shared terminal/log if there's any doubt.
 
-Two real gaps in this component, both cloning artifacts from
-connector-proxy, worth knowing about (not chart bugs to "fix" so much as
-choices to revisit if this ever needs to be more than internally
-reachable):
-- **Not exposed externally** (`ingress.enabled: false`, matching
-  connector-proxy's own default) — reachable only from inside the
-  cluster (`http://m8flow-mcp-server-service:8000`). Fine for now since
-  nothing external needs to reach it yet; add it to the shared ALB (or a
-  dedicated path/hostname) if a remote MCP client (Cursor, etc.) needs
-  external access.
-- **`MCP_OIDC_BASE_URL`/`MCP_OIDC_ISSUER_URL` are empty** — required only
-  for the browser-based OIDC login flow (one of three auth methods this
-  app supports; static bearer token and ROPC username/password are the
-  others, both left unconfigured too). Set these to a real public URL
-  once/if this component gets external ingress.
+Both gaps previously documented here — no external ingress, empty OIDC
+URLs — are now closed (above). Also found and fixed while enabling
+ingress on this chart: `templates/ingress.yaml` called an undefined
+`common.ingress.supportsPathType` helper, guarding the `pathType:` field —
+same class of bug as the earlier `common.ingress.supportsIngressClassname`
+gap (§6), and present in **8 charts total** (`celery-worker`,
+`connector-proxy`, `mcp-server-service`, `minio`, `nats`,
+`nats-consumer`, `notification-worker`, `redis`), all fixed in this pass —
+none of them had surfaced this before because none had `ingress.enabled:
+true` by default until now.
 
 ### celery-flower
 
@@ -809,16 +877,57 @@ helm dependency update charts/m8flow-celery-flower
 helm install m8flow-celery-flower charts/m8flow-celery-flower -n demo \
   --set database.uri="postgresql://postgres:${RDS_PW_ENC}@m8flow-postgres.ccizdidwz3tj.ca-central-1.rds.amazonaws.com:5432/m8flow" \
   --set backend.encryptionKey="$ENCRYPTION_KEY" \
-  --set flask.sessionSecretKey="$SESSION_KEY"
+  --set flask.sessionSecretKey="$SESSION_KEY" \
+  --set ingress.ingressClassName=alb \
+  --set ingress.hostname="$DOMAIN" \
+  --set-string ingress.annotations."alb\.ingress\.kubernetes\.io/scheme"=internet-facing \
+  --set-string ingress.annotations."alb\.ingress\.kubernetes\.io/target-type"=ip \
+  --set-string ingress.annotations."alb\.ingress\.kubernetes\.io/certificate-arn"="$CERT_ARN" \
+  --set-string ingress.annotations."alb\.ingress\.kubernetes\.io/ssl-redirect"="443" \
+  --set-string ingress.annotations."alb\.ingress\.kubernetes\.io/listen-ports"='[{"HTTP":80},{"HTTPS":443}]' \
+  --set-string ingress.annotations."alb\.ingress\.kubernetes\.io/group\.name"="$ALB_GROUP" \
+  --set-string ingress.annotations."alb\.ingress\.kubernetes\.io/group\.order"="30"
 ```
 
 `redis.host`, `minio.endpoint`, and `m8flowIam.url`/`hostname` all have
 correct working defaults now.
 
-Not exposed externally (no ingress wired for it, and its own
-`flower.basicAuth` defaults to empty — worth setting a real value before
-ever putting this on the shared ALB, since Flower exposes task/worker
-internals with no auth by default).
+**As of this pass, exposed externally at `https://demo.m8flow.ai/flower/*`**
+(`ingress.enabled` already defaulted `true` in this chart, just never
+wired to the real ALB before). `flower.basicAuth` is now
+auto-generated-and-preserved (same `common.secrets.passwords.manage`
+pattern used for Keycloak's/NATS's credentials) and stored in the
+Secret, not the ConfigMap — retrieve it with:
+
+```bash
+kubectl get secret m8flow-celery-flower -n demo -o jsonpath='{.data.M8FLOW_BACKEND_CELERY_FLOWER_BASIC_AUTH}' | base64 -d
+```
+
+Getting this component to actually work behind the ALB surfaced two more
+real, previously-invisible bugs (never caught because it was never
+reachable from outside the cluster before):
+
+- **nginx sidecar's `SCRIPT_NAME` was hardcoded to `/docapi`** — copy-paste
+  residue unrelated to Flower, should have been `/flower` (matching
+  Flower's own `--url_prefix`). Flask-family apps use `SCRIPT_NAME` to
+  build self-referential URLs (redirects, asset links); the wrong value
+  wouldn't have broken the bare landing page but would break navigation
+  the moment you clicked into anything.
+- **`M8FLOW_BACKEND_CELERY_FLOWER_URL_PREFIX` is wired into this chart's
+  config but never actually consumed anywhere** — `m8flow-backend/bin/
+  run_m8flow_celery_worker.sh`'s `flower_args` never adds a `--url_prefix`
+  flag despite this env var existing, and Flower doesn't recognize that
+  variable name on its own (its own convention is `FLOWER_*`, e.g.
+  `FLOWER_URL_PREFIX`, not `M8FLOW_BACKEND_CELERY_FLOWER_URL_PREFIX`).
+  Without a working prefix, Flower serves at its own root regardless of
+  what path nginx proxies from — every route under `/flower/*` 404'd
+  except the bare prefix itself. **Fixed at the chart level** by also
+  setting `FLOWER_URL_PREFIX` (Flower's own native env var — its Tornado
+  app reads this directly, independent of the wrapper script) to the same
+  value as the existing `celery.flower.urlPrefix`. The real fix — adding
+  `--url_prefix` to the wrapper script — is an app-repo change, out of
+  reach here; this chart-level workaround is a complete, working fix on
+  its own, not a stopgap.
 
 ### notification-worker
 
@@ -836,12 +945,22 @@ helm install m8flow-notification-worker charts/m8flow-notification-worker -n dem
   --set backend.encryptionKey="$ENCRYPTION_KEY" \
   --set flask.sessionSecretKey="$SESSION_KEY" \
   --set nats.url="nats://${NATS_USER}:${NATS_PASS}@m8flow-nats:4222" \
-  --set spiffworkflow.authConfigs.zero.clientSecret="$OIDC_CLIENT_SECRET"
+  --set spiffworkflow.authConfigs.zero.clientSecret="$OIDC_CLIENT_SECRET" \
+  --set processModels.persistence.enabled=true \
+  --set processModels.persistence.existingClaim=m8flow-demo-notification-worker-data \
+  --set-string processModels.persistence.subPath=process_models \
+  --set templates.persistence.enabled=true \
+  --set templates.persistence.existingClaim=m8flow-demo-notification-worker-data \
+  --set-string templates.persistence.subPath=templates
 ```
 
-`redis.host`, `backend.swUpgradeDb`/`m8flowUpgradeDb` (`true` by default
-now), and `processModels.persistence.enabled`/`templates.persistence.enabled`
-all have correct working defaults.
+`redis.host` and `backend.swUpgradeDb`/`m8flowUpgradeDb` (`true` by default
+now) have correct working defaults. `processModels`/`templates` persistence
+must be set explicitly — both point at the **same** dedicated PVC
+(`m8flow-demo-notification-worker-data`, requires
+`k8s/efs-shared-volumes.yaml` applied first) since this component only has
+one dedicated EFS access point on ECS, split via `subPath` into
+`/data/process_models` and `/data/templates` (§8).
 
 Two real, worker-specific findings from originally standing this component
 up (both fixed, kept for context):
@@ -874,16 +993,18 @@ not a Kubernetes Secret this repo manages.
 ```bash
 helm dependency build charts/m8flow-nats-ui
 helm install m8flow-nats-ui charts/m8flow-nats-ui -n demo \
-  --set persistence.enabled=false
+  --set persistence.enabled=true \
+  --set persistence.existingClaim=m8flow-demo-nats-ui-data
 ```
 
-`persistence.enabled=false` works around the same `volumeClaimTemplates`-
-on-a-Deployment bug as `m8flow-nats`/`m8flow-connector-proxy`/etc (§6) —
-never hit before because this chart was never installed until now. Means
-any connections you add through the UI don't survive a pod restart; if
-that becomes annoying, switch to `efs-demo` and accept the tradeoff
-documented for `m8flow-nats` above (this tool holds no data anyone else
-depends on, so `emptyDir` is a reasonable default here specifically).
+`persistence.existingClaim` binds to the dedicated, statically-provisioned
+`nats_ui_data` EFS volume (§8 — requires `k8s/efs-shared-volumes.yaml`
+applied first), mounted at `/db`, matching the ECS reference — so
+connections added through the UI now survive a pod restart. This also
+sidesteps the same `volumeClaimTemplates`-on-a-Deployment bug as
+`m8flow-nats`/`m8flow-connector-proxy`/etc (§6), which had the identical
+broken guard. `persistence.enabled=false` (`emptyDir`) still works if
+losing saved connections on restart is acceptable.
 
 Not exposed externally (no ingress wired, matching MinIO console/Keycloak
 admin console's pattern) — reach it with:
@@ -912,7 +1033,7 @@ above looks unnecessary, it's explained here.
 |---|---|---|
 | `m8flow-redis`, `m8flow-minio` | StatefulSet template set `.spec.strategy` (a Deployment-only field) instead of `.spec.updateStrategy` | Renamed the field |
 | `m8flow-redis`, `m8flow-minio` | Default `updateStrategy` value was Deployment-shaped (`maxSurge`/`maxUnavailable`) — invalid for a StatefulSet, whose `rollingUpdate` only accepts `partition` | Simplified default to `{type: RollingUpdate}` |
-| `m8flow-nats`, `m8flow-connector-proxy`, `m8flow-nats-consumer`, `m8flow-backend` | Deployment template had `.spec.volumeClaimTemplates` (StatefulSet-only field) | Not fixable in place for a Deployment — worked around via `persistence.enabled=false` (falls back to `emptyDir`) |
+| `m8flow-nats`, `m8flow-nats-ui`, `m8flow-connector-proxy`, `m8flow-nats-consumer`, `m8flow-backend` | Deployment template rendered `.spec.volumeClaimTemplates` (a StatefulSet-only field, invalid on a Deployment) whenever `persistence.enabled=true` — worked around at first via `persistence.enabled=false` (`emptyDir`, no real persistence). Root cause found later: the outer guard was `{{- if .Values.persistence.enabled }}` alone, missing the `(not .Values.persistence.existingClaim)` check the *inner* content already had — so the key rendered (empty but still present, which Kubernetes still rejects on a Deployment) even when `existingClaim` was set specifically to avoid it. `m8flow-nats-ui` had the identical bug, found by grepping for the same broken pattern once `m8flow-nats`'s `helm upgrade` failed with `.spec.volumeClaimTemplates: field not declared in schema`. | Properly fixed: outer guard changed to the same `{{- if and .Values.persistence.enabled (not .Values.persistence.existingClaim) }}` the inner content used, so setting `persistence.existingClaim` now correctly skips `volumeClaimTemplates:` entirely instead of rendering it empty. All five charts now use real static EFS-backed PVCs via `existingClaim` — see §8. |
 | `m8flow-minio` | All 6 init/sync Jobs annotated `helm.sh/hook: pre-upgrade` only — none ever ran on a fresh `helm install` | Changed to `post-install,pre-upgrade` |
 | `m8flow-minio` `mc-init` job | Shell syntax bug: `MC_SERVICE_URL= "${MINIO_SERVICE_URL}"` — the stray space after `=` makes POSIX shell try to *execute* the URL as a command | Removed the space |
 | `m8flow-minio` `mc-init` job | Never had `MINIO_ROOT_USER`/`MINIO_ROOT_PASSWORD`/`MINIO_SERVICE_URL` wired into its own env at all | Wired directly from the chart's own generated Secret + release name — not left to `extraEnvVars`, since this job only ever needs to reach MinIO from the same release |
@@ -945,6 +1066,16 @@ above looks unnecessary, it's explained here.
 | `m8flow-backend` + `-nats-consumer`/`-celery-worker`/`-celery-flower`/`-notification-worker`/`-iam`/`-mcp-server-service` | The single biggest root cause of the login bug (see §2): `keycloak.url`/`hostname`, `backend.openIdServerUrl`/`openIdClientId`/`databaseUri`/`encryptionKey`, `spiffworkflow.backendUrl`/`authConfigs.*`, `publicBaseUrl`, `flask.sessionSecretKey`, `nats.url`, and the equivalent fields on every sibling chart all defaulted to empty strings with **no install-time enforcement**. A `helm install` with any of these left unset succeeds, deploys, and looks healthy (pods `Running`, readiness probes green) — it only fails later, at first real use, with an opaque runtime error nothing in the deploy output warned about. | Added Helm `required(...)` guards on every one of these fields, in `templates/configmap.yaml`/`secrets.yaml` across all affected charts. `helm install`/`upgrade` now fails immediately with a specific, actionable message (e.g. `execution error at (m8flow-backend/templates/secrets.yaml:14:31): backend.databaseUri is required (postgresql://user:pass@host:5432/dbname)`) instead of deploying broken. See §4a for the full list of what's now required, by chart. |
 | `m8flow-backend` + `-nats-consumer`/`-celery-worker`/`-celery-flower`/`-notification-worker` | `keycloak.adminUser`/`keycloak.adminPassword` (`m8flowIam.adminUser`/`adminPassword` on celery-worker/celery-flower) all defaulted to `""` and were never set on any of these five releases. These aren't the backend's own OIDC client credentials (`backend.openIdClientSecretKey`, already required) — they're Keycloak's **master-realm bootstrap admin** (`Admin`/auto-generated password on `m8flow-iam`), used by `keycloak_service.py`'s `get_master_admin_token()` for realm/tenant-provisioning calls against Keycloak's Admin API. Deploys and passes every health check with these empty; only fails the first time any user's login flow actually triggers realm/tenant creation, with `ValueError: KEYCLOAK_ADMIN_PASSWORD or M8FLOW_KEYCLOAK_ADMIN_PASSWORD must be set for realm creation.` | All five charts' `templates/secrets.yaml` now auto-detect this via Helm's `lookup` function against `m8flow-iam`'s own live Secret — no manual copying needed as long as `m8flow-iam` is installed first (see §4a). Falls back to a `required(...)` error (not a silent empty value) if it can't be resolved either way. |
 | `m8flow_tenant` seed data (not a chart bug — a data-alignment gap between Keycloak's realm-import and the seeded DB row) | The realm-import file baked into the `m8flow-keycloak` image creates a Keycloak **Organization** named `m8flow` with a **Keycloak-generated random UUID** as its `id` (different every fresh install). The app's login flow reads that UUID out of the JWT (`tenant_id_from_payload` in `tenant_identity_helpers.py`) and looks up a matching `m8flow_tenant` row by `id` OR `slug`. The DB migration that seeds the tenant (`d2b8f0d1a4c5_seed_m8flow_tenant.py`) gives it `id='m8flow'` (a fixed, human-readable string) — which never matches Keycloak's actual UUID on any install. First login after Keycloak issues a real token for a real user (not the bootstrap admin/master-realm path, which is tenant-exempt) fails with `401 invalid_tenant`. Confirmed by comparing `SELECT id FROM m8flow_tenant` against `kcadm.sh get organizations -r m8flow` from inside the `m8flow-iam` pod — the two never matched. | Not fixable in the chart's own config (the realm-import file is baked into the Docker image, out of this repo's reach — see §7), but now fully automated at the orchestration layer: `m8flow-backend` runs a `post-install,post-upgrade` Helm hook Job (`templates/tenant-sync-job.yaml`) that polls for both Keycloak's real organization id and the seeded tenant row, and reconciles them — idempotent, safe to run on every install/upgrade, no manual step. Full details and how to verify it in §4b. |
+| `m8flow-iam` | `resources: {}` (empty) with `resourcesPreset: "small"` — the actual CPU/memory limits were entirely implicit, resolved by a lookup table in the shared `common` library chart whose own source comment says "these presets are for basic testing and not meant to be used in production." Every other chart in this repo already had an explicit `resources:` block overriding the preset; only Keycloak was silently relying on it. | Made explicit — set to the exact values the preset was already resolving to (750m/768Mi limits, 500m/512Mi requests), a pure clarity fix verified to produce a byte-identical rendered pod spec (didn't even trigger a restart). The values themselves are still worth revisiting separately — 512Mi/768Mi is on the low side for a JVM workload like Keycloak specifically. |
+| `m8flow-celery-worker`, `m8flow-connector-proxy`, `m8flow-mcp-server-service`, `m8flow-minio`, `m8flow-nats`, `m8flow-nats-consumer`, `m8flow-notification-worker`, `m8flow-redis` (8 charts) | `templates/ingress.yaml` guarded the `pathType:` field with `{{- if eq "true" (include "common.ingress.supportsPathType" .) }}` — calling a helper that, like `common.ingress.supportsIngressClassname` before it, was never actually defined anywhere in the published `common` library chart. Invisible until now because none of these 8 charts had `ingress.enabled: true` by default — the broken `include` was never evaluated. Surfaced only when `m8flow-mcp-server-service`'s ingress was enabled for the first time (see below), immediately erroring with `template: no template "common.ingress.supportsPathType" associated with template "gotpl"`. | Same fix as the `supportsIngressClassname` bug: removed the broken conditional wrapper, made `pathType:` unconditional (matching `m8flow-backend`'s/`m8flow-iam`'s/`m8flow-frontend`'s already-working `ingress.yaml`, which never had this guard) — this cluster has no old-Kubernetes-version fallback case that ever needed it. |
+| `m8flow-celery-flower` | nginx sidecar's `SCRIPT_NAME` was hardcoded to `/docapi` — copy-paste residue unrelated to Flower, never caught because this component was never actually reachable from outside the cluster before. Flask-family apps (Flower included) use `SCRIPT_NAME` to build self-referential URLs (redirects, static asset links); the wrong value doesn't break the bare landing page but breaks navigation the moment you follow a link inside the app. | Changed to `/flower`, matching Flower's own `--url_prefix` / `celery.flower.urlPrefix`. |
+| `m8flow-celery-flower` | `M8FLOW_BACKEND_CELERY_FLOWER_URL_PREFIX` was wired into this chart's ConfigMap and passed to the container, but never actually consumed by anything — `m8flow-backend/bin/run_m8flow_celery_worker.sh`'s `flower_args` construction never adds a `--url_prefix` flag despite this env var existing, and Flower itself doesn't recognize that variable name (its own convention is `FLOWER_*`). Net effect: Flower served at its own root regardless of what path nginx proxied from, so every route under `/flower/*` 404'd except the bare prefix. Only surfaced once this chart's ingress was actually wired to the real ALB for the first time. | Added `FLOWER_URL_PREFIX` (Flower's own native env var, read directly by its Tornado app, independent of the wrapper script) set to the same value as the existing `celery.flower.urlPrefix`. A complete, working chart-level fix — not a stopgap pending an app-side change, though the wrapper script *could* also be fixed to make `M8FLOW_BACKEND_CELERY_FLOWER_URL_PREFIX` do something (out of reach here either way). |
+| `m8flow-celery-flower` | `celery.flower.basicAuth` (Flower's HTTP basic-auth credential — Flower has zero auth by default, exposing task/worker internals) lived in `templates/configmap.yaml`, a plaintext, non-encrypted-at-rest object, unlike every other real credential in this repo (which live in `templates/secrets.yaml`, benefiting from this cluster's KMS envelope encryption on Secrets). Not exploitable while this chart had no external ingress, but became a real gap the moment it did. | Moved to `templates/secrets.yaml`, and switched from a plain required value to auto-generated-and-preserved via `common.secrets.passwords.manage` (`skipQuote: true`, `failOnNew: false` — the same "adding a new key to an already-existing Secret" gotcha as m8flow-iam's super-admin password fix required) — no manual credential to lose track of. |
+| `m8flow-backend` | `process-models`/`templates` volume mounts (`templates/deployment.yaml`) were attached to the **nginx sidecar container**, not the actual `m8flow-backend` app container — nginx never reads or writes these files at all. Invisible the entire time persistence was disabled everywhere (an unmounted path just meant the app wrote to its own ephemeral local filesystem, which "worked" until anything actually needed the files to be shared/durable); only surfaced when verifying `process_models` were genuinely visible across `m8flow-backend`/`-celery-worker`/`-nats-consumer` for real, for the first time, in this pass. | Moved both `volumeMounts` entries to the actual app container's spec. |
+| `m8flow-backend`, `m8flow-celery-worker` | Both used a `subPath` (`process_models`/`templates`) on their `process-models`/`templates` volume mounts; `m8flow-nats-consumer`'s equivalent mount doesn't. Since all three are meant to share the *same* files against the *same* PVC, this inconsistency meant backend/celery-worker's writes would land one directory level deeper (`<pvc-root>/process_models/process_models/...`) than what nats-consumer reads (`<pvc-root>/process_models/...`) — they'd never actually see each other's files despite pointing at the identical PVC. Confirmed and fixed via a real write-from-one/read-from-others test, not just template review. | Removed `subPath` from both — each of the new shared PVCs' own root is already exactly the intended directory (see §8), so no `subPath` nesting is needed or correct here. |
+| `m8flow-connector-proxy` | `smtp-attachments` volume mount was hardcoded to `/app/data/email_attachments` with `subPath: email_attachments` — didn't match `smtp.AttachmentsUserAccessDir` (the app's own configured expectation, `/email_attachments`) at all, and `persistence.existingClaim` defaulted empty, meaning the chart's Deployment template fell through to a `volumeClaimTemplates` block — a StatefulSet-only field silently ignored on a Deployment (same known bug class as `m8flow-nats`/`-nats-consumer`/`-backend` before their earlier fixes). Two independent bugs stacked on top of each other, both invisible while `persistence.enabled` effectively never resulted in real storage regardless of its value. | Fixed the mount path to `/email_attachments` (no `subPath` — same reasoning as above), and set `persistence.existingClaim` to bypass the broken `volumeClaimTemplates` branch entirely, matching the established fix pattern. |
+| `m8flow-backend`, `m8flow-celery-worker`, `m8flow-nats-consumer` | The most severe bug of this whole EFS pass, and the one that slipped past an earlier "verified working" check: after removing `subPath` (row above), the `process-models`/`templates` volume mounts landed at `/app/data/process_models`/`/app/data/templates` (backend, celery-worker) — but the *app's own* configured read/write path (`backend.bpmnSpecAbsoluteDir`, `templates.storageDir`) was `/app/process_models`/`/app/templates`, a completely different directory one level up. The earlier write-then-read test (§8) wrote directly into the *mount point* and confirmed the three pods could see each other's files there — which proved the **mount** worked, but never proved the **app** actually used that mount, since the app was configured to read/write somewhere else on the same container's local filesystem instead. `m8flow-nats-consumer` had a related but different mismatch (`templates.storageDir` defaulted to `/data/templates`, not matching its own `/app/templates` mount either). Caught only because the user cross-referenced the live QA ECS task definitions' actual container mount paths against these charts, not from any runtime error — a wrong-but-mounted path silently just means the app reads/writes its own ephemeral local directory, which "works" with no error of any kind. | Changed `m8flow-backend`'s and `m8flow-nats-consumer`'s `templates/deployment.yaml` volume mounts, and `m8flow-celery-worker`'s `extraVolumeMounts` in `values.yaml`, to `/app/process_models`/`/app/templates` — matching each app's own configured path exactly, not just matching each other. Re-verified with a fresh write-from-one/read-from-others test at the corrected paths (the original test's *shared-mount* result still held; only the *app-uses-the-mount* half needed re-proving). **Lesson: a shared-volume test must write through the app's actual configured path, not just any arbitrary point under the mount — otherwise it only proves the mount, not the wiring.** |
+| `m8flow-notification-worker` | `backend.bpmnSpecAbsoluteDir` defaulted to `/app/process_models`, but this chart's own `process-models` volume is mounted at `/data/process_models` (matching the ECS reference) — same mismatch class as the row above, not caught earlier because this chart's persistence was still off (`emptyDir`) at that point. | Changed default to `/data/process_models`, matching the chart's own mount path. |
 
 ---
 
@@ -1021,23 +1152,262 @@ above looks unnecessary, it's explained here.
 
 ---
 
-## 8. Storage classes
+## 8. Storage — EFS and RDS
 
 ```bash
 kubectl get storageclass
 ```
 
-Only `efs-demo` (EFS-backed, `efs.csi.aws.com`, dynamic provisioning) is
-actually functional in this cluster. `gp2` looks present and normal in
-`kubectl get storageclass` output but has no controller behind it —
-`ProvisioningFailed`/stuck `Pending` PVCs on `gp2` are expected, not a bug to
-chase. Always set `persistence.storageClass=efs-demo` explicitly on any
-chart with persistence enabled; don't rely on cluster-default behavior.
+### What EFS is, and why this deployment needs it
 
-EFS is NFS under the hood — fine for MinIO/Redis at this scale, but be aware
-it has different write/locking characteristics than block storage. If a
-component's real production sizing later needs an EBS-backed StorageClass,
-that requires provisioning the EBS CSI driver first (see §7).
+**EFS (Elastic File System)** is AWS's managed **NFS** (network file
+system) service — a directory tree, mounted over the network, that
+multiple compute instances (here, multiple pods, possibly on different
+EKS nodes) can read and write **at the same time**. That's the one
+property that matters most here: an EBS volume (AWS's other, more common
+persistent-disk option) can only ever be attached to **one** node at a
+time (`ReadWriteOnce`), so it can't back anything two pods need to see
+simultaneously. EFS's `ReadWriteMany` support is the only reason
+`process_models`/`templates` can be a single shared directory that
+`m8flow-backend`, `m8flow-celery-worker`, and `m8flow-nats-consumer` all
+read and write concurrently, instead of three separate, silently-diverging
+copies.
+
+**Why this deployment needs *any* persistent filesystem at all**: without
+one, every chart's data volume falls back to `emptyDir` — storage that
+lives only as long as that specific pod does. The moment a pod restarts
+(a deploy, a node drain, a crash) it's gone. Fine for genuinely disposable
+scratch space; wrong for anything the app expects to survive a restart —
+uploaded BPMN process models, notification/email templates, SMTP
+attachment files, NATS JetStream message data, MinIO's actual bucket
+contents.
+
+**How it's wired in this repo, concretely**: one EFS filesystem
+(`fs-04fbdf8906d3bf3e5`, `m8flow-efs`) backs everything, provisioned by
+`m8flow-deployment/modules/efs` via Terraform. Kubernetes doesn't mount an
+EFS filesystem directly — the **EFS CSI driver**
+(`enable_efs_csi_driver` in `modules/eks`, pods running in `kube-system`)
+is the translation layer between a Kubernetes `PersistentVolumeClaim` and
+an actual mount on the filesystem. Within one EFS filesystem, AWS lets you
+carve out **access points** — each one is a fixed root directory plus a
+POSIX UID/GID, effectively a scoped, permissioned view into one
+subdirectory of the whole filesystem. Every component in this repo that
+needs real storage gets its own access point (`data`, `process_models`,
+`templates`, `smtp_attachments`, `nats_data`, `nats_ui_data`,
+`notification_worker_data` — defined in `m8flow-deployment/envs/shared/
+main.tf`'s `local.shared_efs_access_points`), and each access point is
+bound to exactly one Kubernetes PVC (see the two StorageClasses below for
+how). "Shared" storage (`process_models`/`templates`) isn't a special EFS
+feature — it's just the same PVC referenced by more than one chart's
+`persistence.existingClaim`.
+
+### Two EFS storage classes, two different jobs
+
+Both provisioned on the *same* underlying EFS filesystem —
+`fs-04fbdf8906d3bf3e5` (`m8flow-efs`, provisioned by `modules/efs` in
+`m8flow-deployment`) — but for two genuinely different needs:
+
+- **`efs-demo`** — dynamic provisioning (`provisioningMode: efs-ap`).
+  Every PVC created against it gets a brand-new, isolated EFS access
+  point + subdirectory under `/demo`, auto-created by the CSI driver, with
+  a unique POSIX UID/GID (drawn from `gidRangeStart`/`gidRangeEnd`,
+  1000–2000). Right for data that's genuinely private to one component —
+  **only `m8flow-redis` uses it** now. Defined in
+  `m8flow-deployment/k8s/storageclass-efs-demo.yaml`.
+- **`efs-demo-static`** — static provisioning, no dynamic-provisioning
+  parameters at all. Binds directly to 7 **pre-created, named** EFS access
+  points (Terraform-managed — `m8flow-deployment/envs/shared/main.tf`'s
+  `local.shared_efs_access_points`, via `modules/efs`), via hand-written
+  `PersistentVolume`/`PersistentVolumeClaim` pairs in
+  `m8flow-deployment/k8s/efs-shared-volumes.yaml`. Right for data that
+  needs a fixed, predictable path — either because it's **shared across
+  multiple components** (`process_models`/`templates`), a component needs
+  its own **dedicated but still named/stable** path (`data`,
+  `smtp_attachments`, `nats_data`, `nats_ui_data`,
+  `notification_worker_data`), or just because a named, stable path is
+  clearer than an opaque per-PVC UUID. Matches the old ECS deployment's
+  EFS mount layout (confirmed against its task definitions), which is what
+  prompted this — the original dynamic-per-PVC scheme silently gave every
+  component its own **isolated** directory, which is exactly wrong for
+  data multiple components are meant to see as one shared thing.
+
+### What uses EFS, and which storage class
+
+| Component(s) | Volume | Storage class | Mount path | Confirmed live |
+|---|---|---|---|---|
+| `m8flow-redis` | `redis-data` | `efs-demo` (dynamic, isolated) | `/data` | ✅ |
+| `m8flow-minio` | `data` | `efs-demo-static` (static, named `data` access point) | `/data` | ✅ — buckets recreated after the migration, read/write verified |
+| `m8flow-backend`, `m8flow-celery-worker`, `m8flow-nats-consumer` | `process-models` | `efs-demo-static` (static, named `process_models` access point, **shared** — `ReadWriteMany`) | `/app/process_models` — same path on all three, matching each app's own `bpmnSpecAbsoluteDir` config | ✅ — verified with a real write-then-read test across all three, at the app's actual configured path (see §6 for why the first test at the old, mismatched path wasn't sufficient) |
+| `m8flow-backend`, `m8flow-celery-worker`, `m8flow-nats-consumer` | `templates` | `efs-demo-static` (static, named `templates` access point, **shared** — `ReadWriteMany`) | `/app/templates` — same path on all three, matching each app's own `templates.storageDir` config | ✅ — same test |
+| `m8flow-connector-proxy` | `smtp-attachments` | `efs-demo-static` (static, named `smtp_attachments` access point) | `/email_attachments` | ✅ |
+| `m8flow-nats` | `nats-data` | `efs-demo-static` (static, named `nats_data` access point, dedicated) | `/data/nats` | ✅ |
+| `m8flow-nats-ui` | `nats-ui-data` | `efs-demo-static` (static, named `nats_ui_data` access point, dedicated) | `/db` | ✅ |
+| `m8flow-notification-worker` | `process-models` and `templates` (two mounts, **one PVC**) | `efs-demo-static` (static, named `notification_worker_data` access point, dedicated) | `/data/process_models` (`subPath: process_models`), `/data/templates` (`subPath: templates`) — same PVC mounted twice, split via `subPath` since this component gets one dedicated access point, not two | ✅ — write test confirmed the two subdirectories are isolated from each other |
+| `m8flow-celery-flower` | — | none (`persistence.enabled=false`) | — | ephemeral `emptyDir`, deliberate — holds no data that needs to survive a restart |
+
+Wiring on the Helm side uses each chart's existing (previously unused)
+`<volume>.persistence.existingClaim` field — `m8flow-backend`'s/
+`m8flow-nats-consumer`'s `processModels`/`templates` blocks, `m8flow-
+connector-proxy`'s/`m8flow-nats`'s/`m8flow-nats-ui`'s generic `persistence`
+block — pointed at the PVC names in `efs-shared-volumes.yaml`.
+`m8flow-celery-worker` doesn't have dedicated `processModels`/`templates`
+fields the way the others do, so it uses its generic
+`extraVolumes`/`extraVolumeMounts` mechanism instead, same PVC names.
+`m8flow-notification-worker` uses its own `processModels`/`templates`
+blocks like backend, but points **both** at the *same* PVC
+(`m8flow-demo-notification-worker-data`) with different `persistence.
+subPath` values (`process_models`/`templates`) — this component only gets
+one dedicated access point on ECS, not two, so the chart's
+`templates/deployment.yaml` was extended to actually apply
+`persistence.subPath` in its `volumeMounts` (previously defined in
+`values.yaml` but never wired into the template — dead config). `m8flow-
+minio`'s PVC (`minio-data-m8flow-minio-0`) is named to exactly match what
+its StatefulSet's `volumeClaimTemplates` entry would generate on its own
+(`<template-name>-<statefulset-name>-<ordinal>`) — pre-creating it under
+that name means the StatefulSet
+controller adopts the existing PVC instead of dynamically provisioning a
+new one, with zero chart changes needed on `m8flow-minio`'s side.
+
+**Genuinely undetected bugs found getting this working for real**, all
+fixed (full writeup in §6): `m8flow-backend`'s `process-models`/
+`templates` volume mounts were attached to the **nginx sidecar container**
+instead of the actual app container; `m8flow-backend` and `m8flow-celery-
+worker` both used a `subPath` on their mount that `m8flow-nats-consumer`
+didn't, which — since all three are meant to see the *same* files — would
+have silently put backend/celery-worker's data one directory level deeper
+than what nats-consumer reads, i.e. they'd never actually share anything
+despite all pointing at the same PVC; `m8flow-connector-proxy`'s
+mount path (`/app/data/email_attachments`) didn't match what the app
+itself is configured to read from (`smtp.AttachmentsUserAccessDir:
+/email_attachments`) at all; and — the one that slipped past an earlier
+round of verification entirely — `m8flow-backend`/`m8flow-celery-worker`/
+`m8flow-nats-consumer`'s corrected mount paths (`/app/data/process_models`/
+`/app/data/templates`) still didn't match what each app was actually
+*configured* to read/write from (`/app/process_models`/`/app/templates`),
+caught only by cross-referencing the live ECS reference deployment's real
+container mount paths — a shared-mount write-then-read test that writes
+directly into the mount point (rather than through the app's own
+configured path) proves the mount works, not that the app uses it. None of
+these were visible before because persistence was off everywhere until
+this pass — an unmounted/wrong-path volume just means the app writes to
+its own ephemeral local filesystem, which "works" until something actually
+needs the files to be shared or durable.
+
+**MinIO migration note**: migrating `m8flow-minio` from the old dynamic
+PVC to the new static one required deleting its old (confirmed-empty,
+0 objects in both buckets) PVC and recreating the two buckets after —
+MinIO's own bucket metadata lives on the data volume, so a genuinely new
+volume means genuinely new (empty) buckets, not just a mount-path change.
+Confirmed via `mc du --recursive` before migrating, and `mc mb` + a real
+write/read/delete test after.
+
+**Cleanup done as part of this pass**: `reclaimPolicy: Retain` (deliberate
+— protects data from an accidental PVC delete) meant every past reinstall
+of `m8flow-redis`/`m8flow-minio` had left its old PV + EFS access point
+behind in `Released` state. Found and removed 7 orphaned `Released` PVs
+and their underlying EFS access points (`aws efs delete-access-point`) —
+confirmed each was empty before deleting. If you see `Released` PVs
+again later, same treatment: confirm the data's disposable first
+(`kubectl get pv <name> -o yaml` for its `csi.volumeHandle`, i.e. the
+access point ID, to inspect via `aws efs` / a debug pod before deleting).
+
+### Why `efs-demo` works and `gp2` doesn't
+
+Checked both StorageClass objects and the actual CSI driver pods running
+in `kube-system`:
+
+- `efs-demo` → provisioner `efs.csi.aws.com` → the
+  `efs-csi-controller`/`efs-csi-node` pods are actually running in
+  `kube-system`. Real driver, real provisioning.
+- `gp2` → provisioner `kubernetes.io/aws-ebs`, the legacy *in-tree* AWS
+  EBS driver. This cluster runs **Kubernetes 1.36**, and in-tree
+  cloud-provider volume plugins (including this one) were fully removed
+  starting **Kubernetes 1.27** as part of the CSI migration. There's no
+  `ebs-csi-*` pod anywhere in `kube-system` — nothing implements that
+  provisioner on this cluster at all. The `gp2` StorageClass object still
+  exists (comes as an EKS default, or applied by Terraform), but any PVC
+  that references it just sits `Pending` forever — no controller is
+  listening for it. `ProvisioningFailed`/stuck-`Pending` on `gp2` is
+  expected, not a bug to chase.
+
+**Why a StorageClass is needed at all**: Redis and MinIO both hold data
+that has to survive a pod restart (Redis's dataset, MinIO's actual bucket
+contents) — an `emptyDir` gets wiped every time the pod is rescheduled,
+which would mean losing cached data / uploaded files on every restart. A
+`PersistentVolumeClaim` is how a pod asks for real, durable disk; the
+`StorageClass` is what tells Kubernetes which backend to actually
+provision that disk from (EFS network filesystem vs EBS block volume, in
+this case) when the PVC is created. `gp2` would be the more conventional
+choice for something like Redis (lower-latency block storage vs EFS's NFS
+-based semantics), but since there's no EBS CSI driver installed on this
+cluster, `efs-demo` is the only one that actually works right now — a
+genuine environment gap, not a chart bug. If a component's real
+production sizing later needs an EBS-backed StorageClass, that requires
+provisioning the EBS CSI driver first (a `m8flow-deployment` Terraform
+change, same pattern as the existing EFS CSI driver in `modules/eks`).
+
+Don't rely on cluster-default behavior for persistence (there isn't one
+configured, and `gp2` — often the implicit default on other EKS clusters —
+doesn't work here anyway). For a genuinely new, private-to-one-component
+volume, set `persistence.storageClass=efs-demo` explicitly (dynamic,
+isolated). For anything that needs a fixed, known path — especially
+anything shared across components — use `efs-demo-static` via
+`existingClaim`, pointed at one of the PVCs in `m8flow-deployment/k8s/
+efs-shared-volumes.yaml`, not a fresh dynamically-provisioned one.
+
+### RDS — what it is, what uses it, and how
+
+**RDS** here is a single managed **PostgreSQL** instance
+(`m8flow-postgres.ccizdidwz3tj.ca-central-1.rds.amazonaws.com:5432`,
+`db.t3.micro`, provisioned by `m8flow-deployment/modules/rds`, private —
+only reachable from inside the VPC, not the public internet). Unlike EFS
+(shared files) or Redis/NATS (in-cluster, ephemeral-by-default), this is
+the one piece of state in the whole deployment that was deliberately kept
+**outside** the Kubernetes cluster entirely — a database shouldn't live
+or die with a pod's lifecycle, and running Postgres well inside Kubernetes
+(replication, backups, failover) is a much harder problem than just paying
+AWS to manage it.
+
+**One instance, two logical databases**, both already created on it:
+
+| Database | Used by |
+|---|---|
+| `m8flow` | `m8flow-backend`, `m8flow-celery-worker`, `m8flow-nats-consumer`, `m8flow-notification-worker` — all five share the *same* database and the *same* Alembic migration chain (see the image-tag-skew bug in §6 for why that matters: whichever one migrates most recently sets the schema version for all of them) |
+| `m8flow_keycloak` | `m8flow-iam` (Keycloak) — its own separate schema, realm/client/user data, entirely independent of the `m8flow` app database |
+
+**How each chart connects**: every app-side chart takes a full
+`postgresql://` connection URI as a required value (`backend.databaseUri`
+on backend/nats-consumer/notification-worker, `database.uri` on
+celery-worker — an inconsistent key name across charts, not a bug, see
+§6) — there's no in-chart database-provisioning logic anywhere, these
+charts only ever *connect* to an already-existing RDS instance and
+already-existing database/role. `m8flow-iam` connects differently, via
+Bitnami-style `externalDatabase.*` fields (`host`/`port`/`database`/
+`user`/`password`) instead of a single URI string — same instance, same
+`postgres` role, just a different chart convention. The master `postgres`
+role's password is not a chart-managed secret at all — it's fetched
+directly from **AWS Secrets Manager** at install time (`RDS_SECRET_ARN`/
+`RDS_PASSWORD` in every install command in §5), because Terraform's own
+`aws_db_instance` with `manage_master_user_password = true` auto-rotates
+and stores it there, outside any Kubernetes Secret this repo manages.
+
+**Why connections fail if you get this wrong**: since `helm install` now
+has `required(...)` guards on `databaseUri`/`database.uri`/
+`externalDatabase.*` (§4a/§6), a missing DB URI fails the install
+immediately with a specific error rather than deploying a pod that
+crash-loops once it actually tries to query. A *wrong* URI (bad password,
+wrong host) still deploys successfully — Kubernetes has no way to
+validate a connection string at apply time — and only surfaces at the
+pod's own startup/health-check log, so `kubectl logs` on the affected pod
+is always the first thing to check, not `kubectl get pods` alone.
+
+**Backups/durability**: `rds_backup_retention_period`,
+`rds_deletion_protection`, `rds_multi_az`, and `rds_skip_final_snapshot`
+are all Terraform variables in `m8flow-deployment/envs/shared` — check
+that repo's `terraform.tfvars` for the live values rather than assuming
+production-safe defaults; a `demo` environment may reasonably have these
+set more permissively (e.g. `skip_final_snapshot=true`,
+`multi_az=false`) than a real production instance should.
 
 ---
 
@@ -1298,9 +1668,12 @@ current state and honest gaps. What's left, roughly in priority order:
    `processModelsSync`, `templateSync`, `smtpAttachments`,
    `slackAttachments`) once real source config (rclone remotes, etc.)
    exists for them.
-8. Decide whether NATS needs real persistence (currently `emptyDir` via
-   `persistence.enabled=false`) — if message durability across restarts
-   matters, that's a structural change (StatefulSet), not a flag flip.
+8. ~~Decide whether NATS needs real persistence~~ — done, this pass.
+   `m8flow-nats` and `m8flow-nats-ui` are both now backed by real,
+   dedicated EFS volumes (`nats_data`, `nats_ui_data` — §8), not
+   `emptyDir`. Message/stream durability across pod restarts is real now;
+   turning this into a StatefulSet is still a separate, not-yet-needed
+   step if multi-replica NATS is ever required.
 9. Scale beyond `replicaCount: 1` and enable HPA once there's real load to
    justify it — see §13 for exactly what's single-replica right now.
 10. NetworkPolicies / namespace isolation, monitoring/alerting, and
@@ -1343,6 +1716,23 @@ password). **Not** `/auth/` — that's a pre-17 Keycloak convention (the old
 `/auth` isn't one of Keycloak's ingress paths) — it returns a normal-looking
 200, which is what makes this easy to miss; compare the JS bundle filename
 in the page source against `/` to confirm.
+
+**Celery Flower** (task/worker monitoring UI): `https://demo.m8flow.ai/flower/`
+— basic-auth protected (Flower has zero auth by default and exposes task
+args/results/worker control, so this matters). Retrieve credentials:
+
+```bash
+kubectl get secret m8flow-celery-flower -n demo -o jsonpath='{.data.M8FLOW_BACKEND_CELERY_FLOWER_BASIC_AUTH}' | base64 -d
+```
+
+Format is `user:password` — username defaults to `admin` unless
+`celery.flower.basicAuthUser` is set. Auto-generated on first install,
+preserved across upgrades.
+
+**MCP server**: `https://demo.m8flow.ai/mcp/` — health check at
+`https://demo.m8flow.ai/mcp/health`. No basic auth (this one's meant for
+programmatic/agent clients, authenticating via its own OIDC/bearer-token
+flow, not a human browsing to it).
 
 `http://demo.m8flow.ai/` redirects to HTTPS automatically
 (`alb.ingress.kubernetes.io/ssl-redirect: "443"`).
@@ -1572,8 +1962,29 @@ users yet.** Specifics, so you can prioritize:
 
 ### Scalability
 
-- No HPA anywhere yet — scaling today means manually changing
-  `replicaCount` and re-running `helm upgrade`, not automatic.
+- **Node-level autoscaling: confirmed on and working correctly.**
+  `cluster-autoscaler` runs in `kube-system` (Helm-installed, IRSA-bound
+  via `arn:aws:iam::653405621825:role/m8flow-eks-cluster-autoscaler-role`),
+  discovers the node group via ASG tag auto-discovery
+  (`--node-group-auto-discovery=asg:tag=k8s.io/cluster-autoscaler/enabled,
+  k8s.io/cluster-autoscaler/m8flow-eks`), and its own logs confirm it's
+  actively evaluating both scale-up (`No unschedulable pods` — nothing is
+  currently blocked on capacity) and scale-down (`skipping - node group
+  min size reached (current: 3, min: 3)` — it's correctly identifying
+  underutilized nodes but is blocked by the node group's own `min_size`
+  floor, not malfunctioning). Real utilization confirmed low
+  (`kubectl describe nodes`): ~21–34% CPU requests, ~15–17% memory
+  requests per node across all 3. `node_min_size`/`max_size`/
+  `desired_size` are set in `m8flow-deployment`'s `modules/eks` — note
+  `node_desired_size` has `lifecycle { ignore_changes }` in Terraform,
+  since cluster-autoscaler owns that value live once the node group
+  exists; only `node_min_size`/`node_max_size` are genuine floor/ceiling
+  controls Terraform still enforces.
+- **Pod-level autoscaling (HPA): every chart has an `hpa.yaml` template,
+  but `autoscaling.enabled` is `false` everywhere.** Not yet turned on —
+  revisit once there's a concrete signal (real traffic, a specific
+  component under sustained load) to size HPA thresholds against, rather
+  than guessing at CPU/memory targets with no real traffic pattern yet.
 - RDS `db.t3.micro` is a real ceiling — this instance class is meant for
   light/dev workloads; expect to need a resize before any meaningful
   concurrent usage.
@@ -1581,8 +1992,6 @@ users yet.** Specifics, so you can prioritize:
   scales well for shared read/write access across replicas, but has
   higher per-operation latency than block storage (EBS) — matters more
   once there's real throughput, not at demo scale.
-- Cluster Autoscaler is already installed (from the original infra build)
-  so *node*-level scaling exists; *pod*-level scaling (HPA) does not yet.
 - Nothing here is a blocker to scaling later — the architecture (stateless
   app pods behind a shared ALB, external RDS, in-cluster Redis/MinIO/NATS)
   is a reasonable shape to scale from. The gaps above are things nobody
