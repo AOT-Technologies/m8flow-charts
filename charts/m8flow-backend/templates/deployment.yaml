@@ -429,6 +429,8 @@ spec:
       - name: process-models
         persistentVolumeClaim:
           claimName: {{ printf "%s" (tpl .Values.processModels.persistence.existingClaim .) }}
+      {{- else }}
+        {{ fail "processModels.persistence.existingClaim is required when processModels.persistence.enabled=true (e.g. m8flow-demo-process-models) - dynamic provisioning is not supported here (this is a Deployment, not a StatefulSet). See docs/operations-guide.md §8." }}
       {{- end }}
       {{- if not .Values.templates.persistence.enabled }}
       - name: templates
@@ -437,56 +439,10 @@ spec:
       - name: templates
         persistentVolumeClaim:
           claimName: {{ printf "%s" (tpl .Values.templates.persistence.existingClaim .) }}
-      {{- end }}            
+      {{- else }}
+        {{ fail "templates.persistence.existingClaim is required when templates.persistence.enabled=true (e.g. m8flow-demo-templates) - dynamic provisioning is not supported here (this is a Deployment, not a StatefulSet). See docs/operations-guide.md §8." }}
+      {{- end }}
         {{- if .Values.extraVolumes }}
         {{- include "common.tplvalues.render" (dict "value" .Values.extraVolumes "context" $) | nindent 6 }}
         {{- end }}
       restartPolicy: Always
-  {{- if or (and .Values.templates.persistence.enabled (not .Values.templates.persistence.existingClaim)) (and .Values.processModels.persistence.enabled (not .Values.processModels.persistence.existingClaim)) }}
-  volumeClaimTemplates:
-    {{- if and .Values.templates.persistence.enabled (not .Values.templates.persistence.existingClaim) }}
-    - apiVersion: v1
-      kind: PersistentVolumeClaim
-      metadata:
-        name: templates
-        {{- if .Values.templates.persistence.annotations }}
-        annotations: {{- include "common.tplvalues.render" (dict "value" .Values.templates.persistence.annotations "context" $) | nindent 10 }}
-        {{- end }}
-        {{- if .Values.templates.labels }}
-        labels: {{- include "common.tplvalues.render" (dict "value" .Values.templates.labels "context" $) | nindent 10 }}
-        {{- end }}
-      spec:
-        accessModes:
-        {{- range .Values.templates.persistence.accessModes }}
-          - {{ . | quote }}
-        {{- end }}
-        resources:
-          requests:
-            storage: {{ .Values.templates.persistence.size | quote }}
-        {{- include "common.storage.class" (dict "persistence" .Values.templates.persistence "global" .Values.global) | nindent 8 }}
-        {{- if .Values.templates.persistence.selector }}
-        selector: {{- include "common.tplvalues.render" (dict "value" .Values.templates.persistence.selector "context" $) | nindent 10 }}
-        {{- end -}}
-    {{- end }}
-    {{- if and .Values.processModels.persistence.enabled (not .Values.processModels.persistence.existingClaim) }}
-    - apiVersion: v1
-      kind: PersistentVolumeClaim
-      metadata:
-        name: process-models
-        {{- if .Values.processModels.persistence.annotations }}
-        annotations: {{- include "common.tplvalues.render" (dict "value" .Values.processModels.persistence.annotations "context" $) | nindent 10 }}
-        {{- end }}
-      spec:
-        accessModes:
-        {{- range .Values.processModels.persistence.accessModes }}
-          - {{ . | quote }}
-        {{- end }}
-        resources:
-          requests:
-            storage: {{ .Values.processModels.persistence.size | quote }}
-        {{- include "common.storage.class" (dict "persistence" .Values.processModels.persistence "global" .Values.global) | nindent 8 }}
-        {{- if .Values.processModels.persistence.selector }}
-        selector: {{- include "common.tplvalues.render" (dict "value" .Values.processModels.persistence.selector "context" $) | nindent 10 }}
-        {{- end -}}
-    {{- end }}
-  {{- end }}
