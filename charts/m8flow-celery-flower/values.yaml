@@ -548,6 +548,11 @@ bpmnSpecAbsoluteDir: "/app/process_models"
 m8flowIam:
   url: "http://m8flow-iam:6842/"
   hostname: "http://m8flow-iam:6842/"
+  # Was missing entirely (only adminPassword existed) - the master-realm
+  # admin password grant this component attempts at startup always 401'd
+  # with no username sent at all. Auto-detected from m8flow-iam's live
+  # Secret the same way adminPassword is, see secrets.yaml.
+  adminUser: ""
   adminPassword: ""
 
 celery:

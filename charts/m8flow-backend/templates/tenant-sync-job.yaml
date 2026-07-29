@@ -130,9 +130,23 @@ spec:
               fi
 
               echo "Syncing m8flow_tenant.id from '${CURRENT_ID}' to '${ORG_ID}'..."
+              # None of the 44 m8f_tenant_id foreign keys in this schema are
+              # deferrable, so UPDATE m8flow_tenant.id fails outright if ANY
+              # child table still has rows referencing the old id - not just
+              # refresh_token. m8flow_templates is the other table that can
+              # realistically have rows this early (backend's own
+              # load_sample_templates() runs at every startup, racing this
+              # Job on a fresh install) - deleting the auto-loaded ones here
+              # is safe and matches the existing refresh_token pattern: both
+              # are trivially regenerated (the sample-template loader recreates
+              # them on the next backend restart; skips ones that already
+              # exist) rather than needing a real migration. Deliberately
+              # scoped to created_by='system' only, to never touch anything a
+              # real user created in the same short window.
               psql "$DATABASE_URI" -v ON_ERROR_STOP=1 <<SQL
               BEGIN;
               DELETE FROM refresh_token WHERE m8f_tenant_id = '${CURRENT_ID}';
+              DELETE FROM m8flow_templates WHERE m8f_tenant_id = '${CURRENT_ID}' AND created_by = 'system';
               UPDATE m8flow_tenant SET id = '${ORG_ID}' WHERE id = '${CURRENT_ID}';
               COMMIT;
               SQL
