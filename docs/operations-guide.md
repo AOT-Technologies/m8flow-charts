@@ -688,13 +688,20 @@ mysqlclient" issue §7 used to describe).
 
 **Needs its own full copy of the shared secrets** — `databaseUri`,
 `encryptionKey` (same value as backend's), `sessionSecretKey` (same value as
-backend's), and `bpmnSpecAbsoluteDir`. A bare `helm install` with only the
-NATS-specific fields below will fail fast now (§4a's `required(...)`
-guards), rather than installing cleanly and crash-looping at runtime the
-way it used to. Use the *same* `$ENCRYPTION_KEY`/`$SESSION_KEY`/database
-URI/`$OIDC_CLIENT_SECRET` you used for backend, not fresh ones —
-`keycloak.adminUser`/`adminPassword` auto-detect from `m8flow-iam` the same
-way backend's do (§4a), no need to pass them:
+backend's), `bpmnSpecAbsoluteDir`, and — as of this pass, newly
+`required(...)`-guarded, previously silently empty (§6) — `keycloak.url`/
+`keycloak.hostname`, `backend.urlForFrontend`, and `openId.clientId`/
+`openId.serverUrl`/`openId.clientSecretKey` (this chart's own OIDC client
+config, a *different* key path than `backend.openIdClientId`/
+`spiffworkflow.authConfigs.*` — don't confuse the two). A bare `helm install`
+with only the NATS-specific fields below will fail fast now (§4a's
+`required(...)` guards), rather than installing cleanly and crash-looping
+(or, for the newly-guarded fields, silently failing at runtime with
+`Connection refused` to `localhost:6842` — see §6) at first real use. Use
+the *same* `$ENCRYPTION_KEY`/`$SESSION_KEY`/database URI/`$OIDC_CLIENT_SECRET`/
+`$DOMAIN` you used for backend, not fresh ones — `keycloak.adminUser`/
+`adminPassword` auto-detect from `m8flow-iam` the same way backend's do
+(§4a), no need to pass them:
 
 ```bash
 helm dependency update charts/m8flow-nats-consumer
@@ -702,9 +709,16 @@ helm install m8flow-nats-consumer charts/m8flow-nats-consumer -n demo \
   --set backend.databaseUri="postgresql://postgres:${RDS_PW_ENC}@m8flow-postgres.ccizdidwz3tj.ca-central-1.rds.amazonaws.com:5432/m8flow" \
   --set backend.bpmnSpecAbsoluteDir="/app/process_models" \
   --set backend.encryptionKey="$ENCRYPTION_KEY" \
+  --set backend.urlForFrontend="https://$DOMAIN" \
   --set flask.sessionSecretKey="$SESSION_KEY" \
   --set nats.url="nats://${NATS_USER}:${NATS_PASS}@m8flow-nats:4222" \
   --set spiffworkflow.authConfigs.zero.clientSecret="$OIDC_CLIENT_SECRET" \
+  `# --- Keycloak - required(), previously silently empty, see §6 ---` \
+  --set keycloak.url="https://$DOMAIN" \
+  --set keycloak.hostname="https://$DOMAIN" \
+  --set openId.clientId="m8flow-backend" \
+  --set openId.serverUrl="https://$DOMAIN/realms/m8flow" \
+  --set openId.clientSecretKey="$OIDC_CLIENT_SECRET" \
   `# --- EFS-backed persistent storage - requires k8s/efs-shared-volumes.yaml applied first, see §8 ---` \
   --set processModels.persistence.enabled=true \
   --set processModels.persistence.existingClaim=m8flow-demo-process-models \
@@ -712,14 +726,26 @@ helm install m8flow-nats-consumer charts/m8flow-nats-consumer -n demo \
   --set templates.persistence.existingClaim=m8flow-demo-templates
 ```
 
-`nats.subject`/`nats.streamName`/`nats.dedupTTL`/`redis.host` all have
-correct working defaults now (§6) and don't need overriding.
+`nats.subject`/`nats.streamName`/`nats.dedupTTL`/`redis.host`/
+`backend.encryptionLib`/`spiffworkflow.wsgiPathPrefix` all have correct
+working defaults now (§6) and don't need overriding.
 `processModels`/`templates.persistence.existingClaim` bind to the same
 shared EFS volumes `m8flow-backend`/`m8flow-celery-worker` mount — see the
 identical note in `m8flow-backend`'s section above and §8.
 
+**On Git Bash/MSYS on Windows**, prefix any `--set-string` (or `--set`) whose
+*value* looks like a Unix path (e.g. `/api`) with `MSYS_NO_PATHCONV=1` —
+otherwise MSYS silently rewrites it into something like
+`C:/Program Files/Git/api` before Helm ever sees it, which fails at
+container startup with `SPIFFWORKFLOW_BACKEND_WSGI_PATH_PREFIX must start
+with '/'`. Caught live during this pass — same gotcha already noted for
+`m8flow-backend`'s `bpmnSpecAbsoluteDir` in that section above, easy to
+forget on a value that doesn't look like a path at first glance.
+
 Confirmed healthy (connects, creates its JetStream stream and durable
-consumer, "Consumer loop started").
+consumer, "Consumer loop started"), and confirmed via live logs that
+`shared_realm_bootstrap`'s Keycloak Admin API reconciliation no longer
+fails with `Connection refused` on startup.
 
 ### celery-worker
 
@@ -951,9 +977,16 @@ helm dependency update charts/m8flow-notification-worker
 helm install m8flow-notification-worker charts/m8flow-notification-worker -n demo \
   --set backend.databaseUri="postgresql://postgres:${RDS_PW_ENC}@m8flow-postgres.ccizdidwz3tj.ca-central-1.rds.amazonaws.com:5432/m8flow" \
   --set backend.encryptionKey="$ENCRYPTION_KEY" \
+  --set backend.urlForFrontend="https://$DOMAIN" \
   --set flask.sessionSecretKey="$SESSION_KEY" \
   --set nats.url="nats://${NATS_USER}:${NATS_PASS}@m8flow-nats:4222" \
   --set spiffworkflow.authConfigs.zero.clientSecret="$OIDC_CLIENT_SECRET" \
+  `# --- Keycloak - required(), previously silently empty, see §6 ---` \
+  --set keycloak.url="https://$DOMAIN" \
+  --set keycloak.hostname="https://$DOMAIN" \
+  --set openId.clientId="m8flow-backend" \
+  --set openId.serverUrl="https://$DOMAIN/realms/m8flow" \
+  --set openId.clientSecretKey="$OIDC_CLIENT_SECRET" \
   `# --- EFS-backed persistent storage - requires k8s/efs-shared-volumes.yaml applied first, see §8 --- (single dedicated PVC, split via subPath - see below)` \
   --set processModels.persistence.enabled=true \
   --set processModels.persistence.existingClaim=m8flow-demo-notification-worker-data \
@@ -963,13 +996,20 @@ helm install m8flow-notification-worker charts/m8flow-notification-worker -n dem
   --set-string templates.persistence.subPath=templates
 ```
 
-`redis.host` and `backend.swUpgradeDb`/`m8flowUpgradeDb` (`true` by default
-now) have correct working defaults. `processModels`/`templates` persistence
-must be set explicitly — both point at the **same** dedicated PVC
+`redis.host`, `backend.encryptionLib`, `spiffworkflow.wsgiPathPrefix`, and
+`backend.swUpgradeDb`/`m8flowUpgradeDb` (`true` by default now) have
+correct working defaults. `processModels`/`templates` persistence must be
+set explicitly — both point at the **same** dedicated PVC
 (`m8flow-demo-notification-worker-data`, requires
 `k8s/efs-shared-volumes.yaml` applied first) since this component only has
 one dedicated EFS access point on ECS, split via `subPath` into
 `/data/process_models` and `/data/templates` (§8).
+
+**On Git Bash/MSYS on Windows**, prefix any `--set`/`--set-string` whose
+*value* looks like a Unix path (e.g. `/api`, `https://.../realms/m8flow`
+is fine — it's not path-*shaped* at the point MSYS inspects it, but a bare
+`/api` is) with `MSYS_NO_PATHCONV=1` — see the identical note in
+`nats-consumer`'s section above for the exact failure this causes.
 
 Two real, worker-specific findings from originally standing this component
 up (both fixed, kept for context):
@@ -1094,6 +1134,8 @@ above looks unnecessary, it's explained here.
 | `m8flow-celery-worker` | `connectorProxyUrl` default was `http://m8flow-connector-proxy:6844` — a stale/wrong port. `m8flow-connector-proxy`'s real Service port is `8004` (confirmed both from its own chart's `port:` field and a live in-cluster connection test — `8004` responds, `6844` times out completely, nothing listens there). | Corrected to `8004`. |
 | `m8flow-nats-consumer`, `m8flow-notification-worker` | Applying the fix above via `helm upgrade` updated both charts' ConfigMaps correctly, but neither pod restarted — unlike `m8flow-celery-flower`'s `templates/deployment.yaml` (which has a `checksum/configuration` pod annotation specifically to force a rollout whenever the ConfigMap's rendered content changes), these two charts' Deployment templates have no such annotation, so a config-only change (no image/resource/etc. change) is invisible to the rollout controller and the already-running pod keeps its stale env vars indefinitely. Not unique to this fix — applies to *any* future config-only change to either chart. | Worked around this time with a manual `kubectl rollout restart`. Not yet fixed at the chart level (would mean adding the same `checksum/configuration` annotation pattern celery-flower already uses) — flagging as a real gap, not fixing preemptively across every chart without being asked. |
 | `m8flow-backend` | Template Gallery showed "No templates are available at this time" on every fresh install. Not a data/content issue as first assumed — the app ships 7 real, bundled sample template ZIPs (`m8flow-backend/sample_templates/*.zip`) and has a dedicated startup step (`load_sample_templates()`, gated by `M8FLOW_LOAD_SAMPLE_TEMPLATES`, defaults to `true` in the app's own `sample.env`) that loads them into the DB on every boot — this chart never wired that env var at all, not even as an empty/off default; it simply didn't exist anywhere in the chart. | Added `templates.loadSampleTemplates` (defaults `true`, matching the app's own `sample.env`), wired through both `configmap.yaml` (`M8FLOW_LOAD_SAMPLE_TEMPLATES`) and `deployment.yaml`'s `env:` list — adding the ConfigMap key alone wasn't sufficient on its own first attempt, a config value only reaches the container if something in the Deployment's `env:` actually references it via `configMapKeyRef`, a distinct step from just adding the key to the ConfigMap's `data:` block. Verified live by querying the `m8flow_templates` table directly — all 7 bundled samples are now present (`created_by = 'system'`), alongside the 2 templates already created manually during testing. |
+| `m8flow-nats-consumer`, `m8flow-notification-worker` | A repo-wide audit (triggered by finding 3 unguarded-empty fields in one day) found `keycloak.url`/`keycloak.hostname`, `backend.urlForFrontend`, and `openId.clientId`/`openId.serverUrl`/`openId.clientSecretKey` were **all** unguarded and defaulting to `""` on both charts — despite the exact same fields being `required(...)`-guarded on `m8flow-backend` since the earlier login-bug-chain fix pass. An earlier heuristic pass (grepping for `.Values.X` near the word "required" anywhere in the file) had wrongly counted these as already covered — they were referenced, just never actually wrapped in `required(...)`. Confirmed live and actively broken: both pods' logs showed repeated `ConnectionRefusedError`/`MaxRetryError` against `http://localhost:6842` (Keycloak's `config.py::keycloak_url()` falls back to this literal default when `KEYCLOAK_URL`/`M8FLOW_KEYCLOAK_URL` are both empty) every time `shared_realm_bootstrap` tried to reconcile the tenant/organization at startup — meaning this reconciliation had likely never once succeeded on either component. | Added the same `required(...)` guards `m8flow-backend` already has, with the same message style, to both charts' `configmap.yaml`/`secrets.yaml`. Applied live with the same values already used for `m8flow-backend` (same Keycloak client, same domain). Verified: the `Connection refused` errors are gone from both pods' logs after restart. |
+| `m8flow-nats-consumer`, `m8flow-notification-worker` | Same audit, lower severity: `backend.encryptionLib` and `spiffworkflow.wsgiPathPrefix` both defaulted to `""` on these two charts while `m8flow-backend`/`m8flow-celery-worker` correctly default to `cryptography`/`/api`. Not confirmed to cause an active failure the way the row above did, but a real inconsistency across charts that are supposed to share byte-identical encryption behavior (they decrypt data encrypted by each other) worth closing rather than leaving as a latent risk. | Defaulted both to match `m8flow-backend`'s values (`cryptography`, `/api`) on both charts. **Applying the `wsgiPathPrefix` fix live via `--set-string spiffworkflow.wsgiPathPrefix=/api` without `MSYS_NO_PATHCONV=1` on Windows Git Bash silently mangled the value into `C:/Program Files/Git/api`**, crash-looping both pods with `SPIFFWORKFLOW_BACKEND_WSGI_PATH_PREFIX must start with '/'` — caught immediately via a post-upgrade stability check (pods looked `Running` for ~25s before actually crash-looping), not assumed from a clean `helm upgrade` exit code. Re-applied correctly with `MSYS_NO_PATHCONV=1`; verified both pods stable with clean logs afterward. **A reminder of why "helm upgrade succeeded" and "pod shows Running" are both insufficient proof of a fix — wait past the first restart cycle and check logs.** |
 
 ---
 

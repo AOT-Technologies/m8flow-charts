@@ -83,7 +83,7 @@ required value: `docs/operations-guide.md` §5):
 6. **`m8flow-mcp-server-service`** — standalone, needs the Keycloak client secret backend uses
 7. **`m8flow-frontend`** — install last; its ALB rule must sort after backend's and iam's more specific paths (operations guide §5's frontend section explains why)
 
-## Current status in `demo` (as of 2026-07-28)
+## Current status in `demo` (as of 2026-07-29)
 
 **Every chart in this repo is deployed and healthy (13 releases), login
 through the real domain (`https://demo.m8flow.ai/`) works end to end, and
@@ -170,6 +170,43 @@ mounted twice with different `subPath` values, and its own
 real write/mount tests, not just "pod is Running." Full writeup, plus new
 foundational "what is EFS/RDS and how they're used here" sections, in
 `docs/operations-guide.md` §6/§8.
+
+**2026-07-29**: fixed the 5 issues found in the testers' smoke-test pass
+(process start failing with a Redis `localhost:6379` connection error,
+the same instance then rejecting task submission as a downstream symptom,
+an empty Connectors page, an empty Template Gallery, plus the master-admin
+login fix from the day before) — all traced to the same root cause class:
+`backend.celeryBrokerUrl`/`celeryResultBackend`/`connectorProxyUrl`
+defaulted to `""`, never `required(...)`-guarded, never set in any install
+command, silently falling back to `redis://localhost:6379` (Celery's own
+default) or failing every connector-proxy call with no visible error at
+all. Also found `m8flow-celery-worker`'s own `connectorProxyUrl` default
+pointed at the wrong port (`6844`, nothing listens there — confirmed via a
+live connection test; the real port is `8004`), and that the Template
+Gallery was empty because `M8FLOW_LOAD_SAMPLE_TEMPLATES` (which loads the
+app's own 7 bundled sample templates) was never wired into the chart at
+all, not even as an off default.
+
+That prompted a full repo-wide audit for the same bug class — systematically
+diffing every `required(...)`-guarded field on `m8flow-backend` against the
+same field on its four backend-family siblings, rather than spot-checking.
+Found `m8flow-nats-consumer`/`m8flow-notification-worker` were both
+missing `required(...)` on `keycloak.url`/`keycloak.hostname`,
+`backend.urlForFrontend`, and `openId.clientId`/`serverUrl`/
+`clientSecretKey` — confirmed **actively broken in production**, not just
+theoretically risky: both pods' logs showed repeated `Connection refused`
+errors against `localhost:6842` every time they tried to reconcile the
+tenant/organization with Keycloak at startup, meaning that reconciliation
+had likely never once succeeded on either component. `m8flow-celery-worker`
+had the same gap on `backend.openId.*`/`backend.urlForFrontend`. Also
+aligned `encryptionLib`/`wsgiPathPrefix` defaults across all backend-family
+charts, which had silently drifted (empty on two charts, correct values
+on the other two, despite needing to be identical since they decrypt data
+encrypted by each other). All fixed, applied live, and verified via clean
+pod logs — including catching a self-inflicted Windows Git Bash/MSYS
+path-mangling bug mid-fix (`/api` silently became `C:/Program Files/Git/api`
+in one `--set-string`, crash-looping two pods for about a minute before
+being caught and corrected). Full writeup in `docs/operations-guide.md` §6.
 
 | Release | Status | Notes |
 |---|---|---|

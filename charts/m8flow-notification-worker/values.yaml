@@ -627,7 +627,10 @@ backend:
   runningInCeleryWorker: "false"
   celeryEnabled: "false"
   corsAllowOrigins: "*"
-  encryptionLib: ""
+  # Matches m8flow-backend's/m8flow-celery-worker's default - must be
+  # consistent across the whole backend-family since they decrypt data
+  # encrypted by each other.
+  encryptionLib: cryptography
   permissionsFilePath: ""
   # Default matches m8flow-connector-proxy's own service/port - see the
   # identical note in m8flow-backend's values.yaml and §6.
@@ -723,7 +726,7 @@ m8flow:
 # SpiffWorkflow
 # ------------------------------------------------------------------------------
 spiffworkflow:
-  wsgiPathPrefix: ""
+  wsgiPathPrefix: "/api"
 
   authConfigs:
     zero:

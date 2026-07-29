@@ -37,9 +37,9 @@ data:
   M8FLOW_BACKEND_ENV: {{ .Values.backend.env | quote }}
   M8FLOW_BACKEND_LOG_LEVEL: {{ .Values.backend.logLevel | quote }}
 
-  M8FLOW_BACKEND_OPEN_ID_CLIENT_ID: {{ .Values.backend.openId.clientId | quote }}
+  M8FLOW_BACKEND_OPEN_ID_CLIENT_ID: {{ required "backend.openId.clientId is required" .Values.backend.openId.clientId | quote }}
   M8FLOW_BACKEND_OPEN_ID_IS_AUTHORITY_FOR_USER_GROUPS: {{ .Values.backend.openId.isAuthorityForUserGroups | quote }}
-  M8FLOW_BACKEND_OPEN_ID_SERVER_URL: {{ .Values.backend.openId.serverUrl | quote }}
+  M8FLOW_BACKEND_OPEN_ID_SERVER_URL: {{ required "backend.openId.serverUrl is required (e.g. https://<your-domain>/realms/m8flow)" .Values.backend.openId.serverUrl | quote }}
 
   M8FLOW_BACKEND_PERMISSIONS_FILE_ABSOLUTE_PATH: {{ .Values.backend.permissionsFileAbsolutePath | quote }}
 
@@ -47,7 +47,7 @@ data:
   M8FLOW_BACKEND_CELERY_ENABLE_EVENTS: {{ .Values.celery.enableEvents | quote }}
 
   M8FLOW_BACKEND_CORS_ALLOW_ORIGINS: {{ .Values.backend.corsAllowOrigins | quote }}
-  M8FLOW_BACKEND_URL_FOR_FRONTEND: {{ .Values.backend.urlForFrontend | quote }}
+  M8FLOW_BACKEND_URL_FOR_FRONTEND: {{ required "backend.urlForFrontend is required (e.g. https://<your-domain>)" .Values.backend.urlForFrontend | quote }}
 
   M8FLOW_DEFAULT_TENANT_ID: {{ .Values.defaultTenantId | quote }}
 
