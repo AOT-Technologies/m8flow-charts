@@ -739,21 +739,20 @@ helm install m8flow-celery-worker charts/m8flow-celery-worker -n demo \
   --set backend.encryptionKey="$ENCRYPTION_KEY" \
   --set flask.sessionSecretKey="$SESSION_KEY" \
   --set nats.url="nats://${NATS_USER}:${NATS_PASS}@m8flow-nats:4222" \
-  `# --- EFS-backed persistent storage - requires k8s/efs-shared-volumes.yaml applied first, see §8 --- (no dedicated persistence.* fields on this chart, so wired via the generic extraVolumes/extraVolumeMounts escape hatch instead)` \
-  --set-json 'extraVolumes=[{"name":"process-models","persistentVolumeClaim":{"claimName":"m8flow-demo-process-models"}},{"name":"templates","persistentVolumeClaim":{"claimName":"m8flow-demo-templates"}}]' \
-  --set-json 'extraVolumeMounts=[{"name":"process-models","mountPath":"/app/process_models"},{"name":"templates","mountPath":"/app/templates"}]'
+  `# --- EFS-backed persistent storage - requires k8s/efs-shared-volumes.yaml applied first, see §8 ---` \
+  --set processModels.persistence.enabled=true \
+  --set processModels.persistence.existingClaim=m8flow-demo-process-models \
+  --set templates.persistence.enabled=true \
+  --set templates.persistence.existingClaim=m8flow-demo-templates
 ```
 
-This chart doesn't have dedicated `processModels`/`templates` persistence
-fields the way `m8flow-backend`/`m8flow-nats-consumer` do (already
-defaults to the right claim names/mount paths via `extraVolumes`/
-`extraVolumeMounts` — shown explicitly here only because `--set-json`
-values are exactly the kind `helm upgrade --reuse-values` silently drops
-on a later upgrade if not re-specified, see the `--reuse-values` entry in
-§9). Mount paths must match `/app/process_models`/`/app/templates` exactly
-— not `/app/data/process_models`/`/app/data/templates` — to match what the
-app itself is actually configured to read from (§6's mount-path-mismatch
-bug).
+Now has real dedicated `processModels`/`templates.persistence` fields, same
+shape and same `fail(...)` guard as `m8flow-backend`/`m8flow-nats-consumer`
+(§6) — no longer wired via the generic `extraVolumes`/`extraVolumeMounts`
+escape hatch. Mount paths (`/app/process_models`/`/app/templates`,
+hardcoded in `templates/deployment.yaml`) match what the app itself is
+actually configured to read from (`bpmnSpecAbsoluteDir`) — see §6's
+mount-path-mismatch bug for why that specific match matters.
 
 `redis.host`/`minio.endpoint` already have correct working defaults.
 
@@ -1089,7 +1088,8 @@ above looks unnecessary, it's explained here.
 | `m8flow-notification-worker` | `backend.bpmnSpecAbsoluteDir` defaulted to `/app/process_models`, but this chart's own `process-models` volume is mounted at `/data/process_models` (matching the ECS reference) — same mismatch class as the row above, not caught earlier because this chart's persistence was still off (`emptyDir`) at that point. | Changed default to `/data/process_models`, matching the chart's own mount path. |
 | `m8flow-backend` | "Platform admin sign in" (a separate login path targeting Keycloak's **master** realm, distinct from the normal `m8flow`-realm user login) failed with Keycloak's `Invalid parameter: redirect_uri`. Root cause: `spiffworkflow.authConfigs.one.clientId` defaulted to `"admin-cli"` — Keycloak's built-in CLI client, which has no `redirectUris` configured for any app domain (it's meant for direct token grants, not browser redirects). The client that actually should be used (`m8flow-backend`, correctly configured in master with this domain's redirect URI) is normally created by `m8flow-backend/bin/ensure_keycloak_master_super_admin.sh` — but that script is wired up **only** in the app repo's local `docker-compose.yml`, never invoked anywhere in this Kubernetes deployment, so that client never existed here at all. | Changed the default to `"m8flow-backend"`, added an auto-generated client secret (`common.secrets.passwords.manage`, same pattern as celery-flower's basic-auth password), and added a new `post-install,post-upgrade` Helm hook Job (`templates/master-admin-client-sync-job.yaml`, `masterAdminClientSync.enabled`) that creates/updates that client in the master realm via Keycloak's Admin REST API — mirrors the docker-compose script's client-provisioning logic (reimplemented via `curl`/`jq` since the Job container has no `kcadm.sh`), same category of fix as the existing tenant-sync Job. Verified live: the client now exists with the correct `redirectUris`, and the auth endpoint returns the real login form instead of the error page. |
 | `m8flow-backend` | Logging in via "Platform admin sign in" (once the row above was fixed) then failed every API call with `NotAuthorizedError` — login succeeded, but authorization is a separate check the app makes against a `super-admin` realm role it expects in the JWT's `roles` claim. That role didn't exist, the newly-created master-realm client had no protocol mapper putting realm roles into the token at all, and the `super-admin` user (already created independently by `m8flow-iam`'s own baked-in Keycloak entrypoint, with Keycloak's own `admin`/`create-realm` roles) was never granted this separate, app-specific role. | Extended `master-admin-client-sync-job.yaml` to also: create the `super-admin` realm role if missing, add a `roles` protocol mapper (`oidc-usermodel-realm-role-mapper`) to the client so realm roles actually appear in the token, and assign the role to the super-admin user — all idempotent, mirroring the equivalent steps in the same docker-compose-only script. Added `keycloak.superAdminUser` (auto-detected from `m8flow-iam`'s Secret, same pattern as `adminUser`/`adminPassword`) so the Job knows which username to grant the role to. Verified by decoding a real access token — its `roles` claim now includes `super-admin`. |
-| `m8flow-backend`, `-nats-consumer`, `-connector-proxy`, `-nats`, `-nats-ui`, `-notification-worker` (6 charts) | `persistence.existingClaim` (which real PVC to bind to, §8) was never a chart *default* — only ever supplied via an explicit `--set` flag in §5's install commands. Forgetting it wasn't consistently loud: on these 6 charts (all Deployments), `persistence.enabled` defaulting to `true` with `existingClaim` empty rendered a `volumeClaimTemplates:` block — a StatefulSet-only field, always invalid on a Deployment regardless of content — so `helm install` *did* fail, but with a generic, unhelpful Kubernetes API schema error (`unknown field "volumeClaimTemplates"`) that gives no hint what to actually fix. A silent, no-error case existed too: any chart install that runs *before* someone remembers to add the flag just deploys successfully with ephemeral storage. | Added an explicit Helm `fail(...)` guard in each chart's `templates/deployment.yaml`, in the same place `existingClaim` is consumed: if `persistence.enabled=true` and `existingClaim` is empty, `helm install`/`upgrade` now fails immediately with a specific, actionable message (e.g. `processModels.persistence.existingClaim is required when processModels.persistence.enabled=true (e.g. m8flow-demo-process-models) - ... See docs/operations-guide.md §8.`) instead of either a cryptic schema error or a silent ephemeral-storage fallback. The now-permanently-unreachable `volumeClaimTemplates:` blocks (dead code on a Deployment either way) were removed entirely rather than left in place. **`m8flow-celery-worker` is a deliberate exception** — it has no dedicated `persistence.enabled`/`existingClaim` fields at all (it uses the generic `extraVolumes`/`extraVolumeMounts` escape hatch instead), so there's no natural field to hang a `required()` guard off without inventing new chart structure; it still relies on the inline comment markers added to its install command in §5. |
+| `m8flow-backend`, `-nats-consumer`, `-connector-proxy`, `-nats`, `-nats-ui`, `-notification-worker` (6 charts) | `persistence.existingClaim` (which real PVC to bind to, §8) was never a chart *default* — only ever supplied via an explicit `--set` flag in §5's install commands. Forgetting it wasn't consistently loud: on these 6 charts (all Deployments), `persistence.enabled` defaulting to `true` with `existingClaim` empty rendered a `volumeClaimTemplates:` block — a StatefulSet-only field, always invalid on a Deployment regardless of content — so `helm install` *did* fail, but with a generic, unhelpful Kubernetes API schema error (`unknown field "volumeClaimTemplates"`) that gives no hint what to actually fix. A silent, no-error case existed too: any chart install that runs *before* someone remembers to add the flag just deploys successfully with ephemeral storage. | Added an explicit Helm `fail(...)` guard in each chart's `templates/deployment.yaml`, in the same place `existingClaim` is consumed: if `persistence.enabled=true` and `existingClaim` is empty, `helm install`/`upgrade` now fails immediately with a specific, actionable message (e.g. `processModels.persistence.existingClaim is required when processModels.persistence.enabled=true (e.g. m8flow-demo-process-models) - ... See docs/operations-guide.md §8.`) instead of either a cryptic schema error or a silent ephemeral-storage fallback. The now-permanently-unreachable `volumeClaimTemplates:` blocks (dead code on a Deployment either way) were removed entirely rather than left in place. |
+| `m8flow-celery-worker` | Initially left out of the row above as a "deliberate exception" — this chart had no dedicated `processModels`/`templates.persistence` fields, only the generic `extraVolumes`/`extraVolumeMounts` escape hatch, with the real PVC names (`m8flow-demo-process-models`/`m8flow-demo-templates`) hardcoded directly as *chart defaults* inside those generic arrays. That's inconsistent with every other chart in this repo (environment-specific values are either `required(...)`-guarded or explicitly `--set` at install, never baked into a "generic" default) and gave this one chart no fail-fast protection at all if someone ever cleared or overrode those arrays. | Added real `processModels`/`templates.persistence` fields (same shape as `m8flow-backend`), wired natively into `templates/deployment.yaml` with the same `fail(...)` guard as the 6 charts above; `extraVolumes`/`extraVolumeMounts` reverted to genuinely generic, empty-by-default escape hatches. Verified the change is a pure chart-authoring improvement with zero live impact — the new dedicated-field rendering produces byte-identical output to the old hardcoded-array one, so the live pod didn't even need to restart. |
 
 ---
 
@@ -1263,12 +1263,10 @@ Both provisioned on the *same* underlying EFS filesystem —
 
 Wiring on the Helm side uses each chart's existing (previously unused)
 `<volume>.persistence.existingClaim` field — `m8flow-backend`'s/
-`m8flow-nats-consumer`'s `processModels`/`templates` blocks, `m8flow-
-connector-proxy`'s/`m8flow-nats`'s/`m8flow-nats-ui`'s generic `persistence`
-block — pointed at the PVC names in `efs-shared-volumes.yaml`.
-`m8flow-celery-worker` doesn't have dedicated `processModels`/`templates`
-fields the way the others do, so it uses its generic
-`extraVolumes`/`extraVolumeMounts` mechanism instead, same PVC names.
+`m8flow-nats-consumer`'s/`m8flow-celery-worker`'s `processModels`/
+`templates` blocks (all three the same shape), `m8flow-connector-proxy`'s/
+`m8flow-nats`'s/`m8flow-nats-ui`'s generic `persistence` block — pointed at
+the PVC names in `efs-shared-volumes.yaml`.
 `m8flow-notification-worker` uses its own `processModels`/`templates`
 blocks like backend, but points **both** at the *same* PVC
 (`m8flow-demo-notification-worker-data`) with different `persistence.

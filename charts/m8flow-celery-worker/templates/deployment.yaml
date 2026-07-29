@@ -327,10 +327,34 @@ spec:
           {{- end }}
           tty: true
           volumeMounts:
+            - name: process-models
+              mountPath: /app/process_models
+            - name: templates
+              mountPath: /app/templates
             {{- if .Values.extraVolumeMounts }}
             {{- include "common.tplvalues.render" (dict "value" .Values.extraVolumeMounts "context" $) | nindent 12 }}
             {{- end }}
       volumes:
+        {{- if not .Values.processModels.persistence.enabled }}
+        - name: process-models
+          emptyDir: {}
+        {{- else if .Values.processModels.persistence.existingClaim }}
+        - name: process-models
+          persistentVolumeClaim:
+            claimName: {{ printf "%s" (tpl .Values.processModels.persistence.existingClaim .) }}
+        {{- else }}
+          {{ fail "processModels.persistence.existingClaim is required when processModels.persistence.enabled=true (e.g. m8flow-demo-process-models) - dynamic provisioning is not supported here (this is a Deployment, not a StatefulSet). See docs/operations-guide.md §8." }}
+        {{- end }}
+        {{- if not .Values.templates.persistence.enabled }}
+        - name: templates
+          emptyDir: {}
+        {{- else if .Values.templates.persistence.existingClaim }}
+        - name: templates
+          persistentVolumeClaim:
+            claimName: {{ printf "%s" (tpl .Values.templates.persistence.existingClaim .) }}
+        {{- else }}
+          {{ fail "templates.persistence.existingClaim is required when templates.persistence.enabled=true (e.g. m8flow-demo-templates) - dynamic provisioning is not supported here (this is a Deployment, not a StatefulSet). See docs/operations-guide.md §8." }}
+        {{- end }}
         {{- if .Values.extraVolumes }}
         {{- include "common.tplvalues.render" (dict "value" .Values.extraVolumes "context" $) | nindent 8 }}
         {{- end }}
