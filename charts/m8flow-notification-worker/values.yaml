@@ -629,7 +629,9 @@ backend:
   corsAllowOrigins: "*"
   encryptionLib: ""
   permissionsFilePath: ""
-  connectorProxyUrl: ""
+  # Default matches m8flow-connector-proxy's own service/port - see the
+  # identical note in m8flow-backend's values.yaml and §6.
+  connectorProxyUrl: "http://m8flow-connector-proxy:8004"
   urlForFrontend: ""
   logLevel: "INFO"
   env: "production"
@@ -637,8 +639,11 @@ backend:
   # Secrets
   databaseUri: ""
   spiffWorkflowDatabaseUri: ""
-  celeryResultBackend: ""
-  celeryBrokerUrl: ""
+  # Safe defaults even though celeryEnabled is "false" here - if that's ever
+  # flipped on without also setting these, empty values silently fall back
+  # to redis://localhost:6379, which nothing listens on. See §6.
+  celeryResultBackend: "redis://m8flow-redis:6379/0"
+  celeryBrokerUrl: "redis://m8flow-redis:6379/0"
   encryptionKey: ""
 
 # ------------------------------------------------------------------------------

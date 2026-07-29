@@ -659,15 +659,24 @@ publicBaseUrl: ""
 
 backend:
   databaseUri: ""
-  connectorProxyUrl: ""
+  # Default matches the m8flow-connector-proxy chart's own service/port (8004,
+  # not 6844 - a stale/wrong port previously hardcoded in a sibling chart's
+  # default, see §6). Empty here (rather than a safe default) silently
+  # degrades to "No connectors are available" in the UI - ServiceTaskService
+  # swallows the connection failure and returns an empty list, not an error.
+  connectorProxyUrl: "http://m8flow-connector-proxy:8004"
   openIdServerUrl: ""
   openIdClientId: ""
   openIdClientSecretKey: ""
   openIdIsAuthorityForUserGroups: true
 
   celeryEnabled: true
-  celeryBrokerUrl: ""
-  celeryResultBackend: ""
+  # Empty here means the Celery client library falls back to its own default
+  # (redis://localhost:6379), which nothing listens on in this cluster -
+  # surfaces as "OperationalError: Error 111 connecting to localhost:6379"
+  # the moment a process is actually started, not at deploy/health-check time.
+  celeryBrokerUrl: "redis://m8flow-redis:6379/0"
+  celeryResultBackend: "redis://m8flow-redis:6379/0"
 
   runningInCeleryWorker: false
 

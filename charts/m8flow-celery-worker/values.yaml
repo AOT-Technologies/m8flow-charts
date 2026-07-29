@@ -565,7 +565,10 @@ swUpgradeDb: "false"
 
 bpmnSpecAbsoluteDir: "/app/process_models"
 
-connectorProxyUrl: "http://m8flow-connector-proxy:6844"
+# Port was 6844 (stale/wrong - nothing listens there, confirmed via a live
+# in-cluster connection test) - m8flow-connector-proxy's real service port
+# is 8004 (see §6).
+connectorProxyUrl: "http://m8flow-connector-proxy:8004"
 
 allowMissingTenantContext: "false"
 
