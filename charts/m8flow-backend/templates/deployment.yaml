@@ -247,6 +247,11 @@ spec:
                 configMapKeyRef:
                   name: {{ include "common.names.fullname" . }}
                   key: M8FLOW_TEMPLATES_STORAGE_DIR
+            - name: M8FLOW_LOAD_SAMPLE_TEMPLATES
+              valueFrom:
+                configMapKeyRef:
+                  name: {{ include "common.names.fullname" . }}
+                  key: M8FLOW_LOAD_SAMPLE_TEMPLATES
             - name: M8FLOW_BACKEND_LOG_LEVEL
               valueFrom:
                 configMapKeyRef:

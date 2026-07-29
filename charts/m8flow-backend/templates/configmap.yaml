@@ -63,6 +63,7 @@ data:
   FORWARDED_ALLOW_IPS: {{ .Values.forwardedAllowIps | quote }}
 
   M8FLOW_TEMPLATES_STORAGE_DIR: {{ .Values.templates.storageDir | quote }}
+  M8FLOW_LOAD_SAMPLE_TEMPLATES: {{ .Values.templates.loadSampleTemplates | quote }}
 
   MINIO_ENDPOINT: {{ .Values.minio.endpoint | quote }} 
 

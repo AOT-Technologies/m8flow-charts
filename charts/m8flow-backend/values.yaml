@@ -604,6 +604,12 @@ processModels:
   ## @param persistence.matchExpressions matchExpressions Persistent Volume selectors
 templates:
   storageDir: /app/templates
+  # Loads the app's bundled sample template ZIPs into the DB on startup
+  # (idempotent - skips any that already exist). Never wired into this chart
+  # at all before now, so the Template Gallery was empty on every install
+  # despite the app shipping 7 real sample templates - matches the app's own
+  # sample.env default (M8FLOW_LOAD_SAMPLE_TEMPLATES=true). See §6.
+  loadSampleTemplates: true
   ## Enable persistence using Persistent Volume Claims
   ## ref: https://kubernetes.io/docs/concepts/storage/persistent-volumes/
   ##
