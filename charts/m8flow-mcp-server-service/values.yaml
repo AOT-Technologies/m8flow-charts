@@ -4,12 +4,14 @@ image:
   # The real published image is "m8flow/mcp-server", not
   # "m8flow/m8flow-mcp-server-service" - this repo's own docker-compose.yml
   # builds a local-only "m8flow/m8flow-mcp:latest" image for dev, but the
-  # actual CI-published image on Docker Hub is under a different name and
-  # uses ticket-based tags (no "latest"/semver tag exists as of this writing).
+  # actual CI-published image is under a different name on Docker Hub.
+  # Previously pinned to a ticket-based tag ("M8F-345-mcp-server") since no
+  # latest/semver tag existed at the time - a real "latest" tag is now
+  # published, use that instead of chasing ticket-tag churn.
   repository: m8flow/mcp-server
   pullPolicy: Always
   # Overrides the image tag whose default is the chart appVersion.
-  tag: "M8F-345-mcp-server"
+  tag: "latest"
     ## Optionally specify an array of imagePullSecrets (secrets must be manually created in the namespace)
   ## ref: https://kubernetes.io/docs/tasks/configure-pod-container/pull-image-private-registry/
   ## Example:
