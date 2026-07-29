@@ -462,11 +462,38 @@ export CERT_ARN="arn:aws:acm:ca-central-1:653405621825:certificate/cd080fef-15cf
 export ALB_GROUP="m8flow-demo"                                                          # any name; must be identical across backend/iam/frontend
 ```
 
+**Every command below uses `helm upgrade --install`, not `helm install`.**
+This is the standard, idempotent Helm form: installs if the release doesn't
+exist, upgrades it if it does — the exact same command works whether you're
+a brand-new user doing a first install or a DevOps engineer routinely
+updating an already-running release, no need to remember or switch between
+two different command forms. It also has a real practical benefit over
+plain `helm install`: if a previous attempt failed partway through
+(leaving the release in a stuck/failed state), `--install` retries it
+gracefully instead of refusing with `cannot reuse a name that is still in
+use` (§9).
+
+**`--reuse-values` is included on every command, but never relied on** —
+every value a command needs is always passed explicitly via `--set`, the
+same discipline this guide has followed throughout. `--reuse-values` is a
+no-op on a genuinely fresh install (there's nothing yet to reuse) and, on
+an upgrade, only protects against accidentally wiping out some one-off
+customization made outside these documented commands (e.g. a manual
+`resources.limits` override). It does **not** protect against a brand-new
+or changed chart default silently failing to take effect — proven
+repeatedly this pass (`image.tag`, `masterAdminClientSync.enabled`,
+`processModels.persistence.enabled`, and others all required an explicit
+`--set` even after their chart-file default changed, because the value
+was already resolved in the release's history). If a chart gains a new
+required field or a changed default, the fix is always to add it to the
+documented command explicitly — never to assume `--reuse-values` will
+pick it up.
+
 ### redis
 
 ```bash
 helm dependency build charts/m8flow-redis
-helm install m8flow-redis charts/m8flow-redis -n demo \
+helm upgrade --install m8flow-redis charts/m8flow-redis -n demo --reuse-values \
   `# --- Dynamic per-pod EFS volume (efs-demo, NOT efs-demo-static) - isolated, own access point, no existing PVC to reference - see §8 ---` \
   --set persistence.storageClass=efs-demo
 ```
@@ -486,7 +513,7 @@ won't allow re-pointing once bound.
 
 ```bash
 helm dependency build charts/m8flow-minio
-helm install m8flow-minio charts/m8flow-minio -n demo \
+helm upgrade --install m8flow-minio charts/m8flow-minio -n demo --reuse-values \
   `# --- No persistence.existingClaim flag here, unlike every other EFS-backed chart in this guide ---` \
   `# --- The static PVC (minio-data-m8flow-minio-0) is pre-created under the exact name the ---` \
   `# --- StatefulSet's own volumeClaimTemplates would generate, so it's silently ADOPTED - see §8 ---` \
@@ -524,7 +551,7 @@ kubectl -n demo run mc-check --rm -i --restart=Never \
 
 ```bash
 helm dependency build charts/m8flow-nats
-helm install m8flow-nats charts/m8flow-nats -n demo \
+helm upgrade --install m8flow-nats charts/m8flow-nats -n demo --reuse-values \
   `# --- EFS-backed persistent storage - requires k8s/efs-shared-volumes.yaml applied first, see §8 ---` \
   --set persistence.enabled=true \
   --set persistence.existingClaim=m8flow-demo-nats-data
@@ -543,7 +570,7 @@ durability across restarts, but there's no reason to prefer it now.
 
 ```bash
 helm dependency update charts/m8flow-connector-proxy
-helm install m8flow-connector-proxy charts/m8flow-connector-proxy -n demo \
+helm upgrade --install m8flow-connector-proxy charts/m8flow-connector-proxy -n demo --reuse-values \
   `# --- EFS-backed persistent storage - requires k8s/efs-shared-volumes.yaml applied first, see §8 ---` \
   --set persistence.enabled=true \
   --set persistence.existingClaim=m8flow-demo-smtp-attachments
@@ -568,7 +595,7 @@ RDS_PASSWORD=$(aws secretsmanager get-secret-value --secret-id "$RDS_SECRET_ARN"
   --region ca-central-1 --query SecretString --output text | python3 -c "import json,sys; print(json.load(sys.stdin)['password'])")
 
 helm dependency update charts/m8flow-iam
-helm install m8flow-iam charts/m8flow-iam -n demo \
+helm upgrade --install m8flow-iam charts/m8flow-iam -n demo --reuse-values \
   --set externalDatabase.host="m8flow-postgres.ccizdidwz3tj.ca-central-1.rds.amazonaws.com" \
   --set-string externalDatabase.password="$RDS_PASSWORD" \
   --set ingress.hostname="$DOMAIN" \
@@ -621,7 +648,7 @@ NATS_PASS=$(kubectl get secret m8flow-nats -n demo -o jsonpath='{.data.M8FLOW_NA
 # fetch from Secrets Manager per §4 — do not regenerate these, they must match
 # what's already live everywhere else that consumes them.
 
-helm install m8flow-backend charts/m8flow-backend -n demo \
+helm upgrade --install m8flow-backend charts/m8flow-backend -n demo --reuse-values \
   --set backend.databaseUri="postgresql://postgres:${RDS_PW_ENC}@m8flow-postgres.ccizdidwz3tj.ca-central-1.rds.amazonaws.com:5432/m8flow" \
   --set backend.bpmnSpecAbsoluteDir="/app/process_models" \
   --set backend.encryptionKey="$ENCRYPTION_KEY" \
@@ -707,7 +734,7 @@ the *same* `$ENCRYPTION_KEY`/`$SESSION_KEY`/database URI/`$OIDC_CLIENT_SECRET`/
 
 ```bash
 helm dependency update charts/m8flow-nats-consumer
-helm install m8flow-nats-consumer charts/m8flow-nats-consumer -n demo \
+helm upgrade --install m8flow-nats-consumer charts/m8flow-nats-consumer -n demo --reuse-values \
   --set backend.databaseUri="postgresql://postgres:${RDS_PW_ENC}@m8flow-postgres.ccizdidwz3tj.ca-central-1.rds.amazonaws.com:5432/m8flow" \
   --set backend.bpmnSpecAbsoluteDir="/app/process_models" \
   --set backend.encryptionKey="$ENCRYPTION_KEY" \
@@ -762,7 +789,7 @@ wrong, just different), and the same credentialed `nats.url`. Same
 auto-detection for `m8flowIam.adminUser`/`adminPassword` applies (§4a).
 
 ```bash
-helm install m8flow-celery-worker charts/m8flow-celery-worker -n demo \
+helm upgrade --install m8flow-celery-worker charts/m8flow-celery-worker -n demo --reuse-values \
   --set database.uri="postgresql://postgres:${RDS_PW_ENC}@m8flow-postgres.ccizdidwz3tj.ca-central-1.rds.amazonaws.com:5432/m8flow" \
   --set backend.encryptionKey="$ENCRYPTION_KEY" \
   --set flask.sessionSecretKey="$SESSION_KEY" \
@@ -800,7 +827,7 @@ it's the wrong app").
 
 ```bash
 helm dependency build charts/m8flow-frontend
-helm install m8flow-frontend charts/m8flow-frontend -n demo \
+helm upgrade --install m8flow-frontend charts/m8flow-frontend -n demo --reuse-values \
   --set ingress.ingressClassName=alb \
   --set ingress.hostname="$DOMAIN" \
   --set-string ingress.annotations."alb\.ingress\.kubernetes\.io/scheme"=internet-facing \
@@ -838,7 +865,7 @@ and replacing everything connector-proxy-specific.
 
 ```bash
 helm dependency update charts/m8flow-mcp-server-service
-helm install m8flow-mcp-server-service charts/m8flow-mcp-server-service -n demo \
+helm upgrade --install m8flow-mcp-server-service charts/m8flow-mcp-server-service -n demo --reuse-values \
   --set mcp.keycloak.clientSecret="$OIDC_CLIENT_SECRET" \
   --set ingress.ingressClassName=alb \
   --set ingress.hostname="$DOMAIN" \
@@ -910,7 +937,7 @@ registered celery tasks. Same shared-secret treatment as celery-worker
 
 ```bash
 helm dependency update charts/m8flow-celery-flower
-helm install m8flow-celery-flower charts/m8flow-celery-flower -n demo \
+helm upgrade --install m8flow-celery-flower charts/m8flow-celery-flower -n demo --reuse-values \
   --set database.uri="postgresql://postgres:${RDS_PW_ENC}@m8flow-postgres.ccizdidwz3tj.ca-central-1.rds.amazonaws.com:5432/m8flow" \
   --set backend.encryptionKey="$ENCRYPTION_KEY" \
   --set flask.sessionSecretKey="$SESSION_KEY" \
@@ -976,7 +1003,7 @@ cloning `charts/m8flow-nats-consumer` and fixing what was worker-specific.
 
 ```bash
 helm dependency update charts/m8flow-notification-worker
-helm install m8flow-notification-worker charts/m8flow-notification-worker -n demo \
+helm upgrade --install m8flow-notification-worker charts/m8flow-notification-worker -n demo --reuse-values \
   --set backend.databaseUri="postgresql://postgres:${RDS_PW_ENC}@m8flow-postgres.ccizdidwz3tj.ca-central-1.rds.amazonaws.com:5432/m8flow" \
   --set backend.encryptionKey="$ENCRYPTION_KEY" \
   --set backend.urlForFrontend="https://$DOMAIN" \
@@ -1043,7 +1070,7 @@ not a Kubernetes Secret this repo manages.
 
 ```bash
 helm dependency build charts/m8flow-nats-ui
-helm install m8flow-nats-ui charts/m8flow-nats-ui -n demo \
+helm upgrade --install m8flow-nats-ui charts/m8flow-nats-ui -n demo --reuse-values \
   `# --- EFS-backed persistent storage - requires k8s/efs-shared-volumes.yaml applied first, see §8 ---` \
   --set persistence.enabled=true \
   --set persistence.existingClaim=m8flow-demo-nats-ui-data
@@ -1564,10 +1591,15 @@ unnecessary dependency install at runtime, not a genuinely missing package
 in the image. Confirmed on 2026-07-27: what looked exactly like this pattern
 was actually two config bugs, not an image bug — see §7.
 
-**`cannot reuse a name that is still in use`** on `helm install` after a
-previous attempt failed — the failed release left a record behind. `helm
-uninstall <release> -n demo` first, then retry install (not `helm upgrade`,
-since nothing installed successfully the first time).
+**`cannot reuse a name that is still in use`** — only possible with a bare
+`helm install`, not the `helm upgrade --install` form every command in this
+guide now uses. That's one of the reasons `--install` is the standard,
+idempotent form: it gracefully retries a release stuck in a failed state
+from a previous partial install instead of refusing outright. If you're
+still hitting this error, you're running a bare `helm install` somewhere
+instead of the documented command — switch to it, or if the release is
+genuinely stuck (`helm upgrade --install` itself now failing repeatedly),
+`helm uninstall <release> -n demo` first, then retry.
 
 **`map[] does not contain declared merge key: name`** on `kubectl set env`,
 `kubectl rollout restart`, or `helm upgrade --server-side=false` against a
