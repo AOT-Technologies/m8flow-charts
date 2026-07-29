@@ -217,6 +217,21 @@ spec:
                 configMapKeyRef:
                   name: {{ include "common.names.fullname" . }}
                   key: M8FLOW_NATS_TOKEN_SALT
+            - name: M8FLOW_NATS_UI_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: {{ include "common.names.fullname" . }}
+                  key: M8FLOW_NATS_UI_URL
+            - name: M8FLOW_MCP_SERVER_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: {{ include "common.names.fullname" . }}
+                  key: M8FLOW_MCP_SERVER_URL
+            - name: M8FLOW_CELERY_FLOWER_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: {{ include "common.names.fullname" . }}
+                  key: M8FLOW_CELERY_FLOWER_URL
             - name: FLASK_APP
               valueFrom:
                 configMapKeyRef:
@@ -267,6 +282,11 @@ spec:
                 configMapKeyRef:
                   name: {{ include "common.names.fullname" . }}
                   key: SPIFFWORKFLOW_BACKEND_AUTH_CONFIGS__0__identifier
+            - name: SPIFFWORKFLOW_BACKEND_AUTH_CONFIGS__0__label
+              valueFrom:
+                configMapKeyRef:
+                  name: {{ include "common.names.fullname" . }}
+                  key: SPIFFWORKFLOW_BACKEND_AUTH_CONFIGS__0__label
             - name: MINIO_ENDPOINT
               valueFrom:
                 configMapKeyRef:
@@ -277,6 +297,11 @@ spec:
                 configMapKeyRef:
                   name: {{ include "common.names.fullname" . }}
                   key: SPIFFWORKFLOW_BACKEND_AUTH_CONFIGS__1__identifier
+            - name: SPIFFWORKFLOW_BACKEND_AUTH_CONFIGS__1__label
+              valueFrom:
+                configMapKeyRef:
+                  name: {{ include "common.names.fullname" . }}
+                  key: SPIFFWORKFLOW_BACKEND_AUTH_CONFIGS__1__label
             - name: "FLASK_SESSION_SECRET_KEY"
               valueFrom:
                 secretKeyRef:

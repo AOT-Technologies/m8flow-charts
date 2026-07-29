@@ -45,6 +45,12 @@ data:
   M8FLOW_NATS_ENABLED: {{ .Values.nats.enabled | quote }}
   M8FLOW_NATS_TOKEN_SALT: {{ .Values.nats.tokenSalt | quote }}
 
+  # Browser-reachable links surfaced in the super-admin UI - empty hides the
+  # corresponding section/page (app's own convention, see values.yaml).
+  M8FLOW_NATS_UI_URL: {{ .Values.adminUiLinks.natsUiUrl | quote }}
+  M8FLOW_MCP_SERVER_URL: {{ .Values.adminUiLinks.mcpServerUrl | quote }}
+  M8FLOW_CELERY_FLOWER_URL: {{ .Values.adminUiLinks.celeryFlowerUrl | quote }}
+
   FLASK_APP: {{ .Values.flask.app | quote }}
 
   SPIFFWORKFLOW_BACKEND_URL: {{ required "spiffworkflow.backendUrl is required (e.g. https://<your-domain>)" .Values.spiffworkflow.backendUrl | quote }}
@@ -52,10 +58,12 @@ data:
   SPIFFWORKFLOW_BACKEND_PROXY_COUNT_FOR_PROXY_FIX: {{ .Values.spiffworkflow.proxyCountForProxyFix | quote }}
 
   SPIFFWORKFLOW_BACKEND_AUTH_CONFIGS__0__identifier: {{ .Values.spiffworkflow.authConfigs.zero.identifier | quote }}
+  SPIFFWORKFLOW_BACKEND_AUTH_CONFIGS__0__label: {{ .Values.spiffworkflow.authConfigs.zero.label | quote }}
   SPIFFWORKFLOW_BACKEND_AUTH_CONFIGS__0__client_id: {{ required "spiffworkflow.authConfigs.zero.clientId is required" .Values.spiffworkflow.authConfigs.zero.clientId | quote }}
   SPIFFWORKFLOW_BACKEND_AUTH_CONFIGS__0__internal_uri: {{ required "spiffworkflow.authConfigs.zero.internalUri is required (e.g. http://m8flow-iam:6842/realms/m8flow) - the in-cluster URL backend uses for server-to-server calls to Keycloak" .Values.spiffworkflow.authConfigs.zero.internalUri | quote }}
 
   SPIFFWORKFLOW_BACKEND_AUTH_CONFIGS__1__identifier: {{ .Values.spiffworkflow.authConfigs.one.identifier | quote }}
+  SPIFFWORKFLOW_BACKEND_AUTH_CONFIGS__1__label: {{ .Values.spiffworkflow.authConfigs.one.label | quote }}
   SPIFFWORKFLOW_BACKEND_AUTH_CONFIGS__1__client_id: {{ .Values.spiffworkflow.authConfigs.one.clientId | quote }}
 
   M8FLOW_APP_PUBLIC_BASE_URL: {{ required "publicBaseUrl is required (e.g. https://<your-domain>)" .Values.publicBaseUrl | quote }}

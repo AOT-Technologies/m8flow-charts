@@ -489,6 +489,23 @@ required field or a changed default, the fix is always to add it to the
 documented command explicitly — never to assume `--reuse-values` will
 pick it up.
 
+**A sharper version of the same trap, confirmed live**: when a chart gains
+a brand-new *nested* values block with several sibling fields (e.g.
+`adminUiLinks.{natsUiUrl,mcpServerUrl,celeryFlowerUrl}`, all added in one
+pass), `--reuse-values` plus a `--set` for *only some* of those siblings
+doesn't just leave the omitted ones at their chart-file default — with no
+prior history for that whole block to reuse, the omitted keys can be
+**absent from the rendered ConfigMap entirely**, not merely empty. If the
+Deployment's `env:` unconditionally references that key (as this repo's
+charts generally do, no `optional: true`), the pod fails outright with
+`CreateContainerConfigError: couldn't find key ... in ConfigMap` — worse
+than a stale value, a broken deployment. Hit and fixed live during this
+pass on `m8flow-backend`'s new `adminUiLinks`/`authConfigs.*.label`
+fields. **The rule this proves**: when a chart gains a new nested block
+with multiple fields, set every field in that block explicitly, every
+time — including ones you want left "empty" (`--set-string
+some.newBlock.field=""` is not the same as omitting it).
+
 ### redis
 
 ```bash
@@ -669,6 +686,12 @@ helm upgrade --install m8flow-backend charts/m8flow-backend -n demo --reuse-valu
   --set spiffworkflow.authConfigs.zero.clientSecret="$OIDC_CLIENT_SECRET" \
   --set spiffworkflow.authConfigs.one.uri="https://$DOMAIN/realms/master" \
   --set spiffworkflow.authConfigs.one.internalUri="http://m8flow-iam:6842/realms/master" \
+  `# --- Realm display labels + admin-UI feature links, found missing entirely by a sample.env audit (§6) ---` \
+  --set-string spiffworkflow.authConfigs.zero.label="M8Flow Realm" \
+  --set-string spiffworkflow.authConfigs.one.label="Master" \
+  --set adminUiLinks.mcpServerUrl="https://$DOMAIN/mcp" \
+  --set adminUiLinks.celeryFlowerUrl="https://$DOMAIN/flower/" \
+  --set-string adminUiLinks.natsUiUrl="" \
   --set ingress.ingressClassName=alb \
   --set ingress.hostname="$DOMAIN" \
   --set-string ingress.annotations."alb\.ingress\.kubernetes\.io/scheme"=internet-facing \
@@ -692,6 +715,18 @@ and `m8flow-nats-consumer` also mount, so all three see the same files
 (§8). Without them, this chart's own default (`processModels.persistence.
 enabled`/`templates.persistence.enabled` = `false`) still works, it just
 means an ephemeral, private-to-this-pod copy — not shared, not durable.
+
+`adminUiLinks.natsUiUrl` is deliberately set to `""` (not omitted) —
+`m8flow-nats-ui` has no external ingress in this deployment (§12), so
+there's no real browser-reachable URL to give it; per the app's own
+convention (matching its `sample.env`), an empty value hides that UI
+section entirely instead of showing a broken link. `mcpServerUrl`/
+`celeryFlowerUrl` point at the real external URLs set up earlier in this
+guide (§5's `mcp-server-service`/`celery-flower` sections). **All three
+`adminUiLinks.*` fields must be set together, every time this chart is
+upgraded** — see the `--reuse-values` warning right below this list for
+why leaving even one out (to "just leave it as the default") can break
+the whole deployment, not just that one field.
 
 Not shown above because they already have correct working defaults (§6):
 `redis.host` (`m8flow-redis`), `minio.endpoint` (`http://m8flow-minio:9000`),
@@ -1175,6 +1210,13 @@ Everything above was found by auditing/upgrading an *already-running* deployment
 | `m8flow-backend` | `spiffworkflow.authConfigs.zero.clientId` is `required(...)` in the chart but was **never mentioned anywhere** in §5's documented install command or §4a's required-fields table. A user following the docs exactly would have `helm install` fail on the very first chart that needs it, with no warning this was coming. Only surfaced because this test used the documented command verbatim instead of the live release's already-complete, already-correct `--reuse-values` history. | Added `--set spiffworkflow.authConfigs.zero.clientId="m8flow-backend"` to §5's install command and a row to §4a's table. |
 | `m8flow-backend`'s `tenant-sync-job.yaml` | A **genuinely new, latent bug**, only exposed by combining two things that had never happened together before: a truly fresh install, and this same day's `loadSampleTemplates` fix. Root cause: none of the 44 `m8f_tenant_id` foreign keys in this schema are deferrable, so `shared_realm_bootstrap`'s app-side reconciliation (`m8flow_backend/startup/shared_realm_bootstrap.py`, out of this repo's reach — see AGENTS.md's rules on the `m8flow` repo) updates child rows to reference the new Keycloak organization id *before* the parent `m8flow_tenant.id` row itself is updated to match — always backwards, given non-deferrable constraints, and previously invisible because `m8flow_templates` (the one table this actually hit) was *always empty* on every fresh install until today's `loadSampleTemplates` fix started actually populating it. `celery-worker` crash-looped on this repeatedly (`ForeignKeyViolation: insert or update on table "m8flow_templates" ... is not present in table "m8flow_tenant"`) — not a race that resolves with retries, a deterministic failure on every attempt. The live demo was never at risk retroactively: it reconciled its tenant id years before templates ever existed there, so this ordering bug's one problem table was always empty when *its* reconciliation ran. | This repo's own `templates/tenant-sync-job.yaml` (a `post-install,post-upgrade` Job, not the buggy app-side code path) already used the correct pattern for one table (`DELETE FROM refresh_token WHERE m8f_tenant_id = ...` — sidestep instead of migrate, since refresh tokens are trivially regenerable). Extended the same Job with an identical `DELETE FROM m8flow_templates WHERE m8f_tenant_id = '${CURRENT_ID}' AND created_by = 'system'` before the `UPDATE m8flow_tenant` — safe because `load_sample_templates()` is idempotent and recreates any missing ones on the next backend restart, and scoped to `created_by='system'` specifically so it can never touch anything a real user created. Verified live: `m8flow_tenant.id` correctly reconciled to the real organization id, `celery-worker` stopped crash-looping immediately after. |
 | `m8flow-celery-flower` | Every backend-family chart auto-detects Keycloak's master-realm bootstrap admin as **two** values (`adminUser` + `adminPassword`) from `m8flow-iam`'s live Secret — except this one, which only ever had an `adminPassword` field. `m8flowIam.adminUser` didn't exist anywhere in the chart, so the admin password-grant call this component makes at every startup always sent an empty username, 401'ing every single time (`requests.exceptions.HTTPError: 401 Client Error: Unauthorized for url: http://m8flow-iam:6842/realms/master/protocol/openid-connect/token`). Confirmed this was **already happening on the live demo too**, not just the fresh-install test — it had just never been looked at closely enough to notice, since Flower's core monitoring function still worked fine regardless. | Added `m8flowIam.adminUser` (auto-detected from `m8flow-iam`'s Secret, identical pattern to every sibling chart), wired through `secrets.yaml` and `deployment.yaml`'s `env:` list. Applied to both the fresh-install test and the live demo; verified the `401` is gone from both. |
+| `m8flow-backend` | A line-by-line audit of the app's own `m8flow/sample.env` (the source of truth for every env var the app reads, for local dev) against every chart found 5 real fields missing entirely: `SPIFFWORKFLOW_BACKEND_AUTH_CONFIGS__{0,1}__label` (display labels for the two realm auth configs — cosmetic, but genuinely absent) and `M8FLOW_NATS_UI_URL`/`M8FLOW_MCP_SERVER_URL`/`M8FLOW_CELERY_FLOWER_URL` (browser-reachable links the app embeds in its own super-admin UI so users can find these features without being told the URL out-of-band — real functionality, silently missing since these charts were authored). Both `mcp-server-service` and `celery-flower` have had real external URLs since earlier this same session; nothing surfaced that in-app. | Added all 5 as new chart fields (`spiffworkflow.authConfigs.{zero,one}.label`, new `adminUiLinks.{natsUiUrl,mcpServerUrl,celeryFlowerUrl}` block), wired through `configmap.yaml` and `deployment.yaml`'s `env:` list, set to the real live URLs. `natsUiUrl` deliberately stays empty (§5) — `m8flow-nats-ui` has no external ingress here, and the app's own convention treats an empty value as "hide this section," not "broken link." **Applying this surfaced the sharper `--reuse-values` gotcha documented at the top of §5** — omitting even one sibling of a brand-new nested values block broke the deployment outright (`CreateContainerConfigError`), not just silently. |
+
+**The rest of the sample.env audit — checked, not acted on, documented here so the finding isn't lost**: `SPIFFWORKFLOW_BACKEND_OPEN_ID_ADDITIONAL_VALID_ISSUERS`, `SPIFFWORKFLOW_BACKEND_AUTH_CONFIGS__1__additional_valid_client_ids`, `KEYCLOAK_ENABLE_CLIENT_AUTH`, `M8FLOW_KEYCLOAK_SPOKE_CLIENT_ID`, `SPIFFWORKFLOW_BACKEND_API_PATH_PREFIX`, `M8FLOW_FRONTEND_BASE_URL`, `M8FLOW_STARTUP_DIAGNOSTICS`, `M8FLOW_EXTERNAL_FORM_LINK_TTL_SECONDS`, and `M8FLOW_NOTIFICATION_SWEEP_{INTERVAL,GRACE}_SECONDS`/`MAX_ATTEMPTS` are all confirmed absent from every chart in this repo too. None were wired, for these reasons:
+- `M8FLOW_KEYCLOAK_SPOKE_CLIENT_ID`, `SPIFFWORKFLOW_BACKEND_API_PATH_PREFIX`, `M8FLOW_FRONTEND_BASE_URL`, `M8FLOW_STARTUP_DIAGNOSTICS` — the app's own documented fallback (in `sample.env`'s comments or `config.py`) already matches what this deployment needs (`m8flow-backend`, `/v1.0`, falls back to `publicBaseUrl`, `false` respectively) — confirmed by observed behavior matching those defaults throughout this session, not just assumed.
+- `M8FLOW_NOTIFICATION_SWEEP_INTERVAL_SECONDS`/`GRACE_SECONDS`/`MAX_ATTEMPTS` — `notification-worker`'s own logs already show `Sweep loop started (every 60s)`, matching `sample.env`'s suggested default exactly, confirming the app's internal fallback is already in effect. Not wired means not *tunable* without a chart change, not currently broken.
+- `M8FLOW_EXTERNAL_FORM_LINK_TTL_SECONDS` — same reasoning, presumed to match the app's own default (7 days); not independently confirmed live the way the sweep interval was.
+- `SPIFFWORKFLOW_BACKEND_OPEN_ID_ADDITIONAL_VALID_ISSUERS`, `SPIFFWORKFLOW_BACKEND_AUTH_CONFIGS__1__additional_valid_client_ids`, `KEYCLOAK_ENABLE_CLIENT_AUTH` — genuinely uncertain whether these matter for this deployment's specific "Platform admin sign in" flow (fixed earlier this session via a different mechanism — a dedicated master-realm client, not an additional-issuers/additional-client-ids allowlist on the existing one). Flagging rather than guessing; would need to actually test whether a master-realm-issued token is ever expected to be presented to the regular `m8flow`-realm-scoped API before wiring this — no evidence either way yet.
 
 ---
 
