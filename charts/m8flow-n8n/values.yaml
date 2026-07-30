@@ -12,6 +12,20 @@ n8n:
   runnersEnabled: "true"
   enforceSettingsFilePermissions: "true"
   proxyHops: "1"
+  ## @param n8n.host / protocol / webhookUrl - without these, n8n assumes
+  ## its own internal container defaults (localhost:5678) when computing
+  ## its editor UI's base URL, which it uses for its own REST API calls
+  ## (including telemetry) - not just webhooks despite the env var name.
+  ## Confirmed live: without WEBHOOK_URL set, the browser console showed
+  ## repeated net::ERR_CONNECTION_REFUSED against http://localhost:5678/...
+  ## because the browser has no route to the pod's own loopback address.
+  ## WEBHOOK_URL is the one that actually controls what the editor UI
+  ## computes (host/protocol are for clarity/completeness, not load-bearing
+  ## on their own per n8n's docs).
+  ##
+  host: ""
+  protocol: "https"
+  webhookUrl: ""
 
 image:
   registry: docker.n8n.io

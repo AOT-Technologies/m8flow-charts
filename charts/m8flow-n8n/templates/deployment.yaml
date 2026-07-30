@@ -91,6 +91,21 @@ spec:
               configMapKeyRef:
                 key: N8N_PROXY_HOPS
                 name: {{ include "common.names.fullname" . }}
+          - name: N8N_HOST
+            valueFrom:
+              configMapKeyRef:
+                key: N8N_HOST
+                name: {{ include "common.names.fullname" . }}
+          - name: N8N_PROTOCOL
+            valueFrom:
+              configMapKeyRef:
+                key: N8N_PROTOCOL
+                name: {{ include "common.names.fullname" . }}
+          - name: WEBHOOK_URL
+            valueFrom:
+              configMapKeyRef:
+                key: WEBHOOK_URL
+                name: {{ include "common.names.fullname" . }}
           {{- if .Values.extraEnvVars }}
           {{- include "common.tplvalues.render" (dict "value" .Values.extraEnvVars "context" $) | nindent 12 }}
           {{- end }}
