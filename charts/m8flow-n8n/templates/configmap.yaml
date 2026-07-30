@@ -11,3 +11,4 @@ metadata:
 data:
   N8N_RUNNERS_ENABLED: {{ .Values.n8n.runnersEnabled | quote }}
   N8N_ENFORCE_SETTINGS_FILE_PERMISSIONS: {{ .Values.n8n.enforceSettingsFilePermissions | quote }}
+  N8N_PROXY_HOPS: {{ .Values.n8n.proxyHops | quote }}

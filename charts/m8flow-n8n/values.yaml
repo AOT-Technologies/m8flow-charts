@@ -1,10 +1,17 @@
 replicaCount: 1
 
-# n8n's own app-level env vars, matching the QA ECS reference deployment
-# (m8flow-qa-n8n:10) exactly.
+# n8n's own app-level env vars. runnersEnabled/enforceSettingsFilePermissions
+# match the QA ECS reference deployment (m8flow-qa-n8n:10) exactly.
+# proxyHops does not exist on ECS (n8n there has no ALB in front of it at
+# all in the same way) - added here because this deployment always sits
+# behind an ALB, and n8n's own Express server otherwise doesn't trust the
+# ALB's X-Forwarded-For header (logs a real ValidationError on every
+# request, and would misidentify client IPs for its own rate limiter -
+# see https://express-rate-limit.github.io/ERR_ERL_UNEXPECTED_X_FORWARDED_FOR/).
 n8n:
   runnersEnabled: "true"
   enforceSettingsFilePermissions: "true"
+  proxyHops: "1"
 
 image:
   registry: docker.n8n.io

@@ -86,6 +86,11 @@ spec:
               configMapKeyRef:
                 key: N8N_ENFORCE_SETTINGS_FILE_PERMISSIONS
                 name: {{ include "common.names.fullname" . }}
+          - name: N8N_PROXY_HOPS
+            valueFrom:
+              configMapKeyRef:
+                key: N8N_PROXY_HOPS
+                name: {{ include "common.names.fullname" . }}
           {{- if .Values.extraEnvVars }}
           {{- include "common.tplvalues.render" (dict "value" .Values.extraEnvVars "context" $) | nindent 12 }}
           {{- end }}
