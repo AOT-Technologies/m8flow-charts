@@ -45,12 +45,6 @@ data:
   M8FLOW_NATS_ENABLED: {{ .Values.nats.enabled | quote }}
   M8FLOW_NATS_TOKEN_SALT: {{ .Values.nats.tokenSalt | quote }}
 
-  # Browser-reachable links surfaced in the super-admin UI - empty hides the
-  # corresponding section/page (app's own convention, see values.yaml).
-  M8FLOW_NATS_UI_URL: {{ .Values.adminUiLinks.natsUiUrl | quote }}
-  M8FLOW_MCP_SERVER_URL: {{ .Values.adminUiLinks.mcpServerUrl | quote }}
-  M8FLOW_CELERY_FLOWER_URL: {{ .Values.adminUiLinks.celeryFlowerUrl | quote }}
-
   FLASK_APP: {{ .Values.flask.app | quote }}
 
   SPIFFWORKFLOW_BACKEND_URL: {{ required "spiffworkflow.backendUrl is required (e.g. https://<your-domain>)" .Values.spiffworkflow.backendUrl | quote }}

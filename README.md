@@ -83,9 +83,9 @@ required value: `docs/operations-guide.md` §5):
 6. **`m8flow-mcp-server-service`** — standalone, needs the Keycloak client secret backend uses
 7. **`m8flow-frontend`** — install last; its ALB rule must sort after backend's and iam's more specific paths (operations guide §5's frontend section explains why)
 
-## Current status in `demo` (as of 2026-07-29)
+## Current status in `demo` (as of 2026-07-30)
 
-**Every chart in this repo is deployed and healthy (13 releases), login
+**Every chart in this repo is deployed and healthy (15 releases), login
 through the real domain (`https://demo.m8flow.ai/`) works end to end, and
 app secrets have a durable home outside the cluster.** Getting here found
 and fixed 25+ real bugs across every chart in this repo — full root-cause
@@ -222,15 +222,27 @@ being caught and corrected). Full writeup in `docs/operations-guide.md` §6.
 | `m8flow-celery-flower` | ✅ healthy | Connected to `redis://m8flow-redis:6379/0`, sees all registered celery tasks. Had the same class of wrong-hostname bug as celery-worker (`keycloak:8080`, `redis`, `minio:9000` instead of the real `m8flow-*` service names) |
 | `m8flow-notification-worker` | ✅ healthy | Not a separate service — reuses the `m8flow-backend` image, just runs `notification_worker.py` instead of `consumer.py`. New chart, cloned from `m8flow-nats-consumer`'s. Needed a newer image tag (`1.0.6-rc` — the file doesn't exist in any older tag) and its own DB migration pass (a table its code needs didn't exist yet) — see operations guide §5/§7 |
 | `m8flow-mcp-server-service` | ✅ healthy | `GET /health` → 200 on first try. Genuinely new standalone chart (own app, own Dockerfile, own image — `docker.io/m8flow/mcp-server`, not `m8flow/m8flow-mcp` as the app repo's local dev docker-compose might suggest), built from `m8flow-connector-proxy`'s shape. Not exposed externally yet |
-| `m8flow-nats-ui` | ✅ healthy | NATS monitoring UI (`nats-nui/nui`). No deploy-time NATS config needed — connections are added through its own web UI, stored in its own local database, now backed by a dedicated EFS volume (`/db`) so saved connections survive a pod restart. Not exposed externally — `kubectl port-forward` for now, same as MinIO console/Keycloak admin console. |
+| `m8flow-nats-ui` | ✅ healthy | NATS monitoring UI (`nats-nui/nui`). No deploy-time NATS config needed — connections are added through its own web UI, stored in its own local database, backed by a dedicated EFS volume (`/db`) so saved connections survive a pod restart. As of 2026-07-30, exposed on the shared ALB (`https://demo.m8flow.ai/nats-ui/`) behind HTTP basic auth via a new nginx sidecar (nats-nui has no auth of its own) — `kubectl port-forward` still works too, unauthenticated, for in-cluster debugging. |
+| `m8flow-jira-mcp` | ✅ healthy | Installed 2026-07-30. Third-party MCP server (`ghcr.io/sooperset/mcp-atlassian`), internal-only (no public ingress — matches the QA ECS reference, which has no load balancer for it either). `GET /healthz` → 200, Jira Cloud Basic Auth confirmed configured in logs. |
+| `m8flow-n8n` | ✅ healthy | Installed 2026-07-30. `docker.n8n.io/n8nio/n8n:2.29.8`, EFS-backed at `/home/node/.n8n` (own dedicated access point on this cluster's shared EFS filesystem — deliberately not the QA ECS deployment's separate one), own dedicated ALB with a real wildcard cert (`*.demo.m8flow.ai`, provisioned same day — the original `demo.m8flow.ai`-only cert doesn't cover a subdomain). Verified `https://n8n.demo.m8flow.ai/` → 200. |
 
-**Every chart in this repo is now deployed and healthy** — 13 releases (every
+**Every chart in this repo is now deployed and healthy** — 15 releases (every
 chart except `m8flow-postgresql`, deliberately unused, see "Repo layout"
 above).
 
-`jira-mcp` and `n8n` have no Helm chart, image, or source anywhere in any
-of this project's three repos (`m8flow-charts`, `m8flow-deployment`,
-`m8flow`) — nothing to deploy against, not a gap in this repo specifically.
+**`m8flow-jira-mcp` and `m8flow-n8n`** authored 2026-07-29, installed
+2026-07-30 — closing what was previously the last real gap. Cross-referenced
+against the QA ECS cluster's actual task definition families — confirmed
+these were the only two components running there with no Helm chart here.
+Authored against the real live QA task definitions (image, env vars,
+secrets, health checks, all read via `aws ecs describe-task-definition`).
+
+**n8n's EFS access point** (`n8n-data`, on this cluster's shared filesystem
+`fs-04fbdf8906d3bf3e5`) was added to `m8flow-deployment`'s Terraform
+(`envs/shared/main.tf`) and applied via a *targeted* `terraform apply` —
+scoped specifically to avoid also pulling in an unrelated EFS-CSI-driver
+addon version bump that showed up in the full plan. See
+`m8flow-deployment/README.md` for the Terraform side of this.
 
 **Secrets now have a durable home** (AWS Secrets Manager, Terraform-managed
 container in `m8flow-deployment`, populated from already-live values — no

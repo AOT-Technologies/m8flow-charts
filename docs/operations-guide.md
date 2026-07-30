@@ -51,6 +51,24 @@ real domain (`https://demo.m8flow.ai/`) works end to end** —
 `m8flow-nats-consumer`, `m8flow-notification-worker`, and
 `m8flow-mcp-server-service`. Frontend, backend, and Keycloak all share one
 real, provisioned AWS ALB (`k8s-m8flowdemo-...`) with working path-based
+
+As of 2026-07-29: two more charts added, `m8flow-jira-mcp` and `m8flow-n8n`
+(§5) — cross-referenced against the QA ECS cluster's actual task
+definition families (`aws ecs list-task-definition-families`), which
+confirmed these were the only two components running in QA with no
+corresponding Helm chart here. §13's earlier note that these had "no
+image or source at all" is now out of date; both have real, running
+images in QA (`docker.n8n.io/n8nio/n8n:2.29.8`, `ghcr.io/sooperset/mcp-atlassian`).
+
+**Update, 2026-07-30**: both installed into the `demo` namespace — **15
+releases now deployed and healthy** (every chart in this repo except
+`m8flow-postgresql`, deliberately unused). `m8flow-jira-mcp` confirmed
+healthy internally (`GET /healthz` → 200, Jira auth configured).
+`m8flow-n8n` confirmed healthy and reachable externally
+(`https://n8n.demo.m8flow.ai/` → 200, after fixing a cert mismatch found
+during this same pass — see §5's `n8n` section). `m8flow-nats-ui` also
+gained a real external ingress + basic auth the same day (§5), so the
+super-admin UI's NATS tab is now live too.
 routing (`/api/*` → backend, `/realms/*` + `/admin/*` + `/resources/*` +
 `/robots.txt` → Keycloak, `/*` → frontend), verified with actual browser
 traffic. `jira-mcp` and `n8n` have no chart, image, or source anywhere in
@@ -352,6 +370,18 @@ Must be identical across all five charts, same rule as `backend.encryptionKey`.
 |---|---|
 | `mcp.keycloak.clientSecret` | the mcp-server-service Keycloak client's secret |
 
+**`m8flow-jira-mcp`**:
+
+| Field | Example |
+|---|---|
+| `jira.url` | `https://<your-org>.atlassian.net` |
+| `jira.username` | the Jira account email used for API auth |
+| `jira.apiToken` | Jira API token for `jira.username` — no sensible default, a credential |
+
+**`m8flow-n8n`**: no required fields — `persistence.existingClaim` only
+needed if `persistence.enabled=true` (defaults `true`; set `false` for a
+non-durable `emptyDir` instead).
+
 **`m8flow-redis`, `m8flow-minio`, `m8flow-nats`, `m8flow-connector-proxy`**:
 `persistence.storageClass` — this cluster's default StorageClass (`gp2`) has
 no CSI driver behind it and any PVC using it hangs `Pending` forever (see
@@ -437,9 +467,13 @@ frontend section explains why).
 Recommended order: **`kubectl apply -f m8flow-deployment/k8s/efs-shared-
 volumes.yaml` → redis → minio → nats → nats-ui → connector-proxy → iam →
 backend → (nats-consumer, celery-worker, celery-flower,
-notification-worker, mcp-server-service, in any order) → frontend**.
+notification-worker, mcp-server-service, jira-mcp, n8n, in any order) →
+frontend**.
 `nats-ui` has no dependencies (like redis/minio/nats) — its position in
-this order is arbitrary, listed near nats only for readability.
+this order is arbitrary, listed near nats only for readability. `jira-mcp`
+and `n8n` are also fully standalone (no dependency on backend, iam, or any
+other chart in this repo) — third-party tools running alongside m8flow, not
+part of the SpiffArena application itself.
 
 **The `efs-shared-volumes.yaml` apply must come first** — it creates the
 `efs-demo-static` StorageClass and the static PVs/PVCs that
@@ -500,8 +534,8 @@ Deployment's `env:` unconditionally references that key (as this repo's
 charts generally do, no `optional: true`), the pod fails outright with
 `CreateContainerConfigError: couldn't find key ... in ConfigMap` — worse
 than a stale value, a broken deployment. Hit and fixed live during this
-pass on `m8flow-backend`'s new `adminUiLinks`/`authConfigs.*.label`
-fields. **The rule this proves**: when a chart gains a new nested block
+pass on `m8flow-frontend`'s new `adminUiLinks` block and `m8flow-backend`'s
+new `authConfigs.*.label` fields. **The rule this proves**: when a chart gains a new nested block
 with multiple fields, set every field in that block explicitly, every
 time — including ones you want left "empty" (`--set-string
 some.newBlock.field=""` is not the same as omitting it).
@@ -621,7 +655,7 @@ helm upgrade --install m8flow-iam charts/m8flow-iam -n demo --reuse-values \
   --set-string ingress.annotations."alb\.ingress\.kubernetes\.io/target-type"=ip \
   --set-string ingress.annotations."alb\.ingress\.kubernetes\.io/certificate-arn"="$CERT_ARN" \
   --set-string ingress.annotations."alb\.ingress\.kubernetes\.io/ssl-redirect"="443" \
-  --set-string ingress.annotations."alb\.ingress\.kubernetes\.io/listen-ports"='[{"HTTP":80},{"HTTPS":443}]' \
+  --set-string ingress.annotations."alb\.ingress\.kubernetes\.io/listen-ports"='[{"HTTP":80}\,{"HTTPS":443}]' \
   --set-string ingress.annotations."alb\.ingress\.kubernetes\.io/group\.name"="$ALB_GROUP" \
   --set-string ingress.annotations."alb\.ingress\.kubernetes\.io/group\.order"="20" \
   --set m8flowBackendUrl="https://$DOMAIN" \
@@ -686,19 +720,16 @@ helm upgrade --install m8flow-backend charts/m8flow-backend -n demo --reuse-valu
   --set spiffworkflow.authConfigs.zero.clientSecret="$OIDC_CLIENT_SECRET" \
   --set spiffworkflow.authConfigs.one.uri="https://$DOMAIN/realms/master" \
   --set spiffworkflow.authConfigs.one.internalUri="http://m8flow-iam:6842/realms/master" \
-  `# --- Realm display labels + admin-UI feature links, found missing entirely by a sample.env audit (§6) ---` \
+  `# --- Realm display labels, found missing entirely by a sample.env audit (§6) ---` \
   --set-string spiffworkflow.authConfigs.zero.label="M8Flow Realm" \
   --set-string spiffworkflow.authConfigs.one.label="Master" \
-  --set adminUiLinks.mcpServerUrl="https://$DOMAIN/mcp" \
-  --set adminUiLinks.celeryFlowerUrl="https://$DOMAIN/flower/" \
-  --set-string adminUiLinks.natsUiUrl="" \
   --set ingress.ingressClassName=alb \
   --set ingress.hostname="$DOMAIN" \
   --set-string ingress.annotations."alb\.ingress\.kubernetes\.io/scheme"=internet-facing \
   --set-string ingress.annotations."alb\.ingress\.kubernetes\.io/target-type"=ip \
   --set-string ingress.annotations."alb\.ingress\.kubernetes\.io/certificate-arn"="$CERT_ARN" \
   --set-string ingress.annotations."alb\.ingress\.kubernetes\.io/ssl-redirect"="443" \
-  --set-string ingress.annotations."alb\.ingress\.kubernetes\.io/listen-ports"='[{"HTTP":80},{"HTTPS":443}]' \
+  --set-string ingress.annotations."alb\.ingress\.kubernetes\.io/listen-ports"='[{"HTTP":80}\,{"HTTPS":443}]' \
   --set-string ingress.annotations."alb\.ingress\.kubernetes\.io/group\.name"="$ALB_GROUP" \
   --set-string ingress.annotations."alb\.ingress\.kubernetes\.io/group\.order"="10" \
   `# --- EFS-backed persistent storage - requires k8s/efs-shared-volumes.yaml applied first, see §8 ---` \
@@ -715,18 +746,6 @@ and `m8flow-nats-consumer` also mount, so all three see the same files
 (§8). Without them, this chart's own default (`processModels.persistence.
 enabled`/`templates.persistence.enabled` = `false`) still works, it just
 means an ephemeral, private-to-this-pod copy — not shared, not durable.
-
-`adminUiLinks.natsUiUrl` is deliberately set to `""` (not omitted) —
-`m8flow-nats-ui` has no external ingress in this deployment (§12), so
-there's no real browser-reachable URL to give it; per the app's own
-convention (matching its `sample.env`), an empty value hides that UI
-section entirely instead of showing a broken link. `mcpServerUrl`/
-`celeryFlowerUrl` point at the real external URLs set up earlier in this
-guide (§5's `mcp-server-service`/`celery-flower` sections). **All three
-`adminUiLinks.*` fields must be set together, every time this chart is
-upgraded** — see the `--reuse-values` warning right below this list for
-why leaving even one out (to "just leave it as the default") can break
-the whole deployment, not just that one field.
 
 Not shown above because they already have correct working defaults (§6):
 `redis.host` (`m8flow-redis`), `minio.endpoint` (`http://m8flow-minio:9000`),
@@ -863,16 +882,44 @@ it's the wrong app").
 ```bash
 helm dependency build charts/m8flow-frontend
 helm upgrade --install m8flow-frontend charts/m8flow-frontend -n demo --reuse-values \
+  `# --- Admin-UI feature links: MUST live here, not on m8flow-backend - see §6 for why ---` \
+  --set adminUiLinks.mcpServerUrl="https://$DOMAIN/mcp" \
+  --set adminUiLinks.celeryFlowerUrl="https://$DOMAIN/flower/" \
+  --set adminUiLinks.natsUiUrl="https://$DOMAIN/nats-ui/" \
   --set ingress.ingressClassName=alb \
   --set ingress.hostname="$DOMAIN" \
   --set-string ingress.annotations."alb\.ingress\.kubernetes\.io/scheme"=internet-facing \
   --set-string ingress.annotations."alb\.ingress\.kubernetes\.io/target-type"=ip \
   --set-string ingress.annotations."alb\.ingress\.kubernetes\.io/certificate-arn"="$CERT_ARN" \
   --set-string ingress.annotations."alb\.ingress\.kubernetes\.io/ssl-redirect"="443" \
-  --set-string ingress.annotations."alb\.ingress\.kubernetes\.io/listen-ports"='[{"HTTP":80},{"HTTPS":443}]' \
+  --set-string ingress.annotations."alb\.ingress\.kubernetes\.io/listen-ports"='[{"HTTP":80}\,{"HTTPS":443}]' \
   --set-string ingress.annotations."alb\.ingress\.kubernetes\.io/group\.name"="$ALB_GROUP" \
   --set-string ingress.annotations."alb\.ingress\.kubernetes\.io/group\.order"="100"
 ```
+
+**Update, 2026-07-30**: `adminUiLinks.natsUiUrl` is no longer empty —
+`m8flow-nats-ui` now has a real external ingress with basic auth in front
+(§5's `nats-ui` section), so the NATS monitoring tab is live at
+`https://demo.m8flow.ai/nats-ui/` (credential-gated). Leave it `""` instead
+only if you'd rather keep that component internal-only (per the app's own
+convention, an empty value hides the tab entirely rather than showing a
+broken link) — that was this deployment's original, more conservative
+default before basic auth existed to protect it. `mcpServerUrl`/
+`celeryFlowerUrl` point at the other real external URLs set up earlier in
+this guide (§5's `mcp-server-service`/`celery-flower` sections). **All
+three `adminUiLinks.*` fields must be set together, every time this chart
+is upgraded** — see the `--reuse-values` warning in §5's intro for why
+leaving even one out (to "just leave it as the default") can break the
+whole deployment, not just that one field.
+
+These are consumed directly by the frontend container's own entrypoint
+script (`m8flow_frontend_entrypoint.sh` in the app repo), which reads
+these exact plain env var names off its own pod and injects them into
+`window.spiffworkflowFrontendJsenv` inside `index.html` at container
+startup — **not** read from `m8flow-backend` at all, and not something
+that needs a frontend image rebuild (§6 — a previous pass wired these
+fields onto `m8flow-backend`'s chart instead, where the backend app never
+reads them, so they silently did nothing).
 
 `backendBaseUrl` doesn't need setting — it now correctly defaults to the
 relative path `/api/v1.0` (§6; the chart's old default was a hardcoded
@@ -908,7 +955,7 @@ helm upgrade --install m8flow-mcp-server-service charts/m8flow-mcp-server-servic
   --set-string ingress.annotations."alb\.ingress\.kubernetes\.io/target-type"=ip \
   --set-string ingress.annotations."alb\.ingress\.kubernetes\.io/certificate-arn"="$CERT_ARN" \
   --set-string ingress.annotations."alb\.ingress\.kubernetes\.io/ssl-redirect"="443" \
-  --set-string ingress.annotations."alb\.ingress\.kubernetes\.io/listen-ports"='[{"HTTP":80},{"HTTPS":443}]' \
+  --set-string ingress.annotations."alb\.ingress\.kubernetes\.io/listen-ports"='[{"HTTP":80}\,{"HTTPS":443}]' \
   --set-string ingress.annotations."alb\.ingress\.kubernetes\.io/group\.name"="$ALB_GROUP" \
   --set-string ingress.annotations."alb\.ingress\.kubernetes\.io/group\.order"="40" \
   --set mcp.oidc.baseUrl="https://$DOMAIN/mcp" \
@@ -964,6 +1011,130 @@ gap (§6), and present in **8 charts total** (`celery-worker`,
 none of them had surfaced this before because none had `ingress.enabled:
 true` by default until now.
 
+### jira-mcp
+
+New chart, authored 2026-07-29 by cloning `charts/m8flow-mcp-server-service`
+(closest existing shape: standalone MCP server, own secrets.yaml with a
+`required(...)` credential, health-checked). Third-party image
+(`ghcr.io/sooperset/mcp-atlassian`), not m8flow's own code — exposes Jira
+as MCP tools over HTTP for m8flow's own agent/MCP tooling to call.
+Every field below (image, port, args, env vars, secret, health check path)
+was read directly off the live QA ECS task definition
+(`m8flow-qa-jira-mcp:6`) via `aws ecs describe-task-definition`, not
+guessed.
+
+```bash
+helm dependency update charts/m8flow-jira-mcp
+helm upgrade --install m8flow-jira-mcp charts/m8flow-jira-mcp -n demo --reuse-values \
+  --set jira.url="https://aottech.atlassian.net" \
+  --set jira.username="<jira-account-email>" \
+  --set jira.apiToken="$JIRA_API_TOKEN"
+```
+
+`JIRA_API_TOKEN` is sourced from AWS SSM Parameter Store in the ECS
+reference (`arn:...:parameter/m8flow/qa/jira/api-token`) — fetch it the
+same way this guide fetches every other Secrets-Manager-sourced credential
+(§4) and pass the raw value via `--set`, don't hardcode it in a file:
+```bash
+JIRA_API_TOKEN=$(aws ssm get-parameter --region us-east-2 \
+  --name /m8flow/qa/jira/api-token --with-decryption \
+  --query 'Parameter.Value' --output text)
+```
+
+**No public ingress by default** (`ingress.enabled: false`) — matches the
+ECS reference exactly: `m8flow-qa-jira-mcp`'s ECS service has no load
+balancer at all (confirmed via `aws ecs describe-services`), unlike
+`n8n` (own dedicated ALB) or `mcp-server-service` (shared ALB, `/mcp/*`).
+This is an internal-only tool meant to be called by other in-cluster
+components, not browsed directly. If a real external/internal ingress is
+ever needed, set `ingress.enabled=true` plus the usual `ingress.*` flags
+(see other sections in this guide for the pattern) — the chart already has
+a working `templates/ingress.yaml`, just off by default.
+
+Health check matches ECS's own container healthCheck exactly: `GET
+/healthz` on port 8000, `startPeriod: 60s` → `initialDelaySeconds`,
+`interval: 15s` → `periodSeconds`, `timeout: 5s`, `retries: 5` →
+`failureThreshold`.
+
+### n8n
+
+New chart, authored 2026-07-29 by cloning `charts/m8flow-nats-ui` (closest
+existing shape: single-container, public third-party image, EFS-backed
+persistence via `persistence.existingClaim`, its own ingress). n8n
+(n8n.io) is a workflow-automation engine run alongside m8flow, not part of
+the SpiffArena application — same category as running any other
+third-party tool in this cluster. Every field below was read directly off
+the live QA ECS task definition (`m8flow-qa-n8n:10`) via `aws ecs
+describe-task-definition`, not guessed.
+
+```bash
+export N8N_CERT_ARN="arn:aws:acm:ca-central-1:653405621825:certificate/11f9ec24-d3e7-44a8-a88e-779e0747b9b6"  # *.demo.m8flow.ai wildcard - see below for why this is NOT $CERT_ARN
+
+helm dependency update charts/m8flow-n8n
+helm upgrade --install m8flow-n8n charts/m8flow-n8n -n demo --reuse-values \
+  `# --- EFS-backed persistent storage - PV/PVC already created, see below --- ` \
+  --set persistence.enabled=true \
+  --set persistence.existingClaim=m8flow-demo-n8n-data \
+  --set ingress.ingressClassName=alb \
+  --set ingress.hostname="n8n.$DOMAIN" \
+  --set-string ingress.annotations."alb\.ingress\.kubernetes\.io/scheme"=internet-facing \
+  --set-string ingress.annotations."alb\.ingress\.kubernetes\.io/target-type"=ip \
+  --set-string ingress.annotations."alb\.ingress\.kubernetes\.io/certificate-arn"="$N8N_CERT_ARN" \
+  --set-string ingress.annotations."alb\.ingress\.kubernetes\.io/ssl-redirect"="443" \
+  --set-string ingress.annotations."alb\.ingress\.kubernetes\.io/listen-ports"='[{"HTTP":80}\,{"HTTPS":443}]'
+```
+
+**Own dedicated ALB, not the shared backend/frontend/iam group** — matches
+the ECS reference exactly: `m8flow-qa-n8n` has its own internet-facing ALB
+(`m8flow-qa-n8n-alb`), separate from every other component. On the K8s
+side this means **not** passing `alb.ingress.kubernetes.io/group.name` (no
+`$ALB_GROUP`) — omitting it makes the AWS ALB controller provision a
+dedicated ALB for this Ingress alone, rather than joining the shared one.
+`ingress.hostname` above uses a subdomain (`n8n.$DOMAIN`) as one
+reasonable option matching "its own ALB" — substitute whatever real
+hostname/DNS record you actually want to point at it.
+
+**A real bug from the first live install, found and fixed same-day**: the
+command above originally used `$CERT_ARN` (the same cert as
+`demo.m8flow.ai`'s shared ALB) — this cert's only SAN is `demo.m8flow.ai`
+itself, **not** `n8n.demo.m8flow.ai`, so the browser showed
+`NET::ERR_CERT_COMMON_NAME_INVALID` (confirmed via `aws acm
+describe-certificate`'s `SubjectAlternativeNames`, which listed only the
+one bare domain). DNS itself was fine — `n8n.demo.m8flow.ai` already
+correctly resolved to this chart's own dedicated ALB (a pre-existing
+Route53 A/alias record, not created by this pass — see
+`m8flow-deployment/README.md`'s Route53/ACM section). Fixed by requesting
+a new **wildcard** cert for `*.demo.m8flow.ai` (DNS-validated via a
+Route53 CNAME, `ISSUED` within minutes) rather than another single-domain
+one — covers this subdomain and any future subdomain-based component
+without needing its own cert issuance round-trip. Verified live: `curl
+-I https://n8n.demo.m8flow.ai/` → `200`, and `openssl s_client` confirms
+the presented cert's SAN is `*.demo.m8flow.ai`. **Like the original
+`demo.m8flow.ai` cert, this wildcard one was created directly via AWS CLI,
+not through `m8flow-deployment`'s Terraform** — same known gap, see that
+repo's README.
+
+EFS: deliberately **not** reusing the QA ECS task's own dedicated
+filesystem (`fsap-09c6ef00f8eae907d` on `fs-061a7c45a12a5cfb6`) — that's a
+separate environment with no reason to share storage with this one.
+Instead this follows the cluster's own standard shared-filesystem/
+dedicated-access-point convention (§8, same pattern as
+`nats-data`/`nats-ui-data`): a new access point `demo-n8n-data`
+(`fsap-04b445cb17894ac22`, path `/demo/n8n_data`, uid/gid 1000 — same
+fixed POSIX identity every access point in this repo uses) was added to
+`m8flow-deployment/envs/shared/main.tf`'s `shared_efs_access_points` and
+applied via `terraform apply` (2026-07-29), then a matching PV/PVC pair
+(`m8flow-demo-n8n-data`) added to `k8s/efs-shared-volumes.yaml` and
+applied — confirmed `Bound` via `kubectl get pvc m8flow-demo-n8n-data -n
+demo`. Mounted at `/home/node/.n8n`, matching the ECS task's own mount
+path. Leave `persistence.enabled=false` instead for a non-durable
+`emptyDir` if durability isn't needed (workflow definitions and execution
+history won't survive a pod restart).
+
+No secrets — the ECS task definition has none (`N8N_RUNNERS_ENABLED`/
+`N8N_ENFORCE_SETTINGS_FILE_PERMISSIONS` are the only two env vars, both
+plain config, already the chart's defaults).
+
 ### celery-flower
 
 Confirmed healthy — connected to `redis://m8flow-redis:6379/0`, sees all
@@ -982,7 +1153,7 @@ helm upgrade --install m8flow-celery-flower charts/m8flow-celery-flower -n demo 
   --set-string ingress.annotations."alb\.ingress\.kubernetes\.io/target-type"=ip \
   --set-string ingress.annotations."alb\.ingress\.kubernetes\.io/certificate-arn"="$CERT_ARN" \
   --set-string ingress.annotations."alb\.ingress\.kubernetes\.io/ssl-redirect"="443" \
-  --set-string ingress.annotations."alb\.ingress\.kubernetes\.io/listen-ports"='[{"HTTP":80},{"HTTPS":443}]' \
+  --set-string ingress.annotations."alb\.ingress\.kubernetes\.io/listen-ports"='[{"HTTP":80}\,{"HTTPS":443}]' \
   --set-string ingress.annotations."alb\.ingress\.kubernetes\.io/group\.name"="$ALB_GROUP" \
   --set-string ingress.annotations."alb\.ingress\.kubernetes\.io/group\.order"="30"
 ```
@@ -1096,19 +1267,73 @@ up (both fixed, kept for context):
 
 ### nats-ui
 
-Confirmed healthy — serves its UI on port 31311, no crash, no restarts.
-This is `nats-nui/nui`, a generic open-source NATS monitoring tool — unlike
-every other chart in this repo, it takes **no NATS connection config at
-deploy time at all**; you add a server connection through its own web UI
-after logging in, and it persists that in its own local (BadgerDB) storage,
-not a Kubernetes Secret this repo manages.
+Confirmed healthy. This is `nats-nui/nui`, a generic open-source NATS
+monitoring tool — unlike every other chart in this repo, it takes **no
+NATS connection config at deploy time at all**; you add a server
+connection through its own web UI after logging in, and it persists that
+in its own local (BadgerDB) storage, not a Kubernetes Secret this repo
+manages.
+
+As of 2026-07-30, **exposed on the shared ALB with HTTP basic auth in
+front** (`https://demo.m8flow.ai/nats-ui/`), closing the gap that kept the
+super-admin UI's NATS tab hidden (`adminUiLinks.natsUiUrl` was empty by
+design until this point — see §6's `m8flow-frontend` bugs and the "NATS
+UI exposure" discussion earlier this session). nats-nui has **no
+authentication of its own** — unlike `m8flow-celery-flower`'s Flower app
+(which has a real `--basic-auth` flag), so this chart now runs an nginx
+sidecar in front of it purely to add that missing auth layer, generating
+its own htpasswd file at pod startup via an `httpd:2.4-alpine`
+initContainer (Helm's own template functions can't produce bcrypt/crypt
+hashes, so this can't be done in pure Helm templating).
 
 ```bash
 helm dependency build charts/m8flow-nats-ui
 helm upgrade --install m8flow-nats-ui charts/m8flow-nats-ui -n demo --reuse-values \
   `# --- EFS-backed persistent storage - requires k8s/efs-shared-volumes.yaml applied first, see §8 ---` \
   --set persistence.enabled=true \
-  --set persistence.existingClaim=m8flow-demo-nats-ui-data
+  --set persistence.existingClaim=m8flow-demo-nats-ui-data \
+  `# --- New nested blocks (auth/htpasswdImage/ExtraContainer.image/containerPorts.proxy/service.ports[1]) added 2026-07-30 - ---` \
+  `# --- --reuse-values will NOT pick these up on a release that predates them; set every sibling explicitly, every time, ---` \
+  `# --- exactly the nested-block gotcha documented at the top of this section - see the full first-install command below. ---` \
+  --set-string auth.username="admin" \
+  --set-string auth.password="" \
+  --set-string htpasswdImage.registry="docker.io" --set-string htpasswdImage.repository="httpd" --set-string htpasswdImage.tag="2.4-alpine" --set-string htpasswdImage.pullPolicy="Always" \
+  --set-string ExtraContainer.image.registry="docker.io" --set-string ExtraContainer.image.repository="nginxinc/nginx-unprivileged" --set-string ExtraContainer.image.tag="latest" --set-string ExtraContainer.image.pullPolicy="Always" \
+  --set containerPorts.http=31311 --set containerPorts.proxy=8080 \
+  --set service.ports[0].name=http --set service.ports[0].port=31311 --set-string service.ports[0].targetPort=http --set service.ports[0].protocol=TCP \
+  --set service.ports[1].name=proxy --set service.ports[1].port=8080 --set-string service.ports[1].targetPort=proxy --set service.ports[1].protocol=TCP \
+  `# --- ingress.servicePort MUST be the port NAME ("proxy"), not the number - see the int64 bug noted in §6 ---` \
+  --set-string ingress.servicePort="proxy" \
+  --set-string ingress.path="/nats-ui/*" \
+  --set-string ingress.pathType="ImplementationSpecific" \
+  --set ingress.ingressClassName=alb \
+  --set ingress.hostname="$DOMAIN" \
+  --set-string ingress.annotations."alb\.ingress\.kubernetes\.io/scheme"=internet-facing \
+  --set-string ingress.annotations."alb\.ingress\.kubernetes\.io/target-type"=ip \
+  --set-string ingress.annotations."alb\.ingress\.kubernetes\.io/certificate-arn"="$CERT_ARN" \
+  --set-string ingress.annotations."alb\.ingress\.kubernetes\.io/ssl-redirect"="443" \
+  --set-string ingress.annotations."alb\.ingress\.kubernetes\.io/listen-ports"='[{"HTTP":80}\,{"HTTPS":443}]' \
+  --set-string ingress.annotations."alb\.ingress\.kubernetes\.io/group\.name"="$ALB_GROUP" \
+  --set-string ingress.annotations."alb\.ingress\.kubernetes\.io/group\.order"="50"
+```
+
+Retrieve the basic-auth password (auto-generated and preserved across
+upgrades, same `common.secrets.passwords.manage` pattern as
+`m8flow-celery-flower`'s — this time with the lookup key correctly
+matching a real stored Secret key, learned the hard way from that chart's
+own bug, §6):
+```bash
+kubectl get secret m8flow-nats-ui -n demo -o jsonpath='{.data.NATS_UI_BASIC_AUTH_PASSWORD}' | base64 -d
+```
+
+Verified live: `curl https://demo.m8flow.ai/nats-ui/` → `401` with no
+credentials, `200` with `-u admin:<password>`.
+
+Then wire the real URL into the frontend so the NATS tab actually appears
+(§5's `frontend` section, `adminUiLinks.natsUiUrl`):
+```bash
+helm upgrade --install m8flow-frontend charts/m8flow-frontend -n demo --reuse-values \
+  --set adminUiLinks.natsUiUrl="https://$DOMAIN/nats-ui/"
 ```
 
 `persistence.existingClaim` binds to the dedicated, statically-provisioned
@@ -1120,12 +1345,12 @@ sidesteps the same `volumeClaimTemplates`-on-a-Deployment bug as
 broken guard. `persistence.enabled=false` (`emptyDir`) still works if
 losing saved connections on restart is acceptable.
 
-Not exposed externally (no ingress wired, matching MinIO console/Keycloak
-admin console's pattern) — reach it with:
-
+Still reachable in-cluster without going through the ALB/auth at all, same
+as before (useful for debugging, or if you'd rather not expose it):
 ```bash
 kubectl port-forward -n demo svc/m8flow-nats-ui 31311:31311
-# then browse http://localhost:31311/
+# then browse http://localhost:31311/ - no basic auth on this path, it
+# bypasses the nginx sidecar entirely (goes straight to nats-nui's own port)
 ```
 
 To actually see anything useful, add a connection in its UI pointing at
@@ -1134,6 +1359,36 @@ To actually see anything useful, add a connection in its UI pointing at
 `kubectl port-forward` provides) using the `nats_admin_username`/
 `nats_admin_password` credentials from either `m8flow-nats`'s own Secret or
 the Secrets Manager backup (§4).
+
+Three real bugs found and fixed while wiring this up (2026-07-30):
+- **nginx-unprivileged's default PID path is not writable** —
+  `open() "/run/nginx.pid" failed (13: Permission denied)`, crash-looping
+  the sidecar container immediately. Same fix as `m8flow-backend`'s/
+  `m8flow-celery-flower`'s own nginx sidecars already use: `pid
+  /tmp/nginx.pid;` at the top of `nginx.conf`, plus an `emptyDir` mounted
+  at `/var/cache/nginx`.
+- **`nats-nui`'s own router 404s on the `/nats-ui/` prefix** — it expects
+  to be served at `/`, knows nothing about the ingress path used to reach
+  it. Fixed with an nginx `location /nats-ui/ { proxy_pass
+  http://127.0.0.1:31311/; ... }` — the trailing slash on both sides is
+  what makes nginx strip the matched prefix instead of forwarding it
+  through unchanged (same class of fix as backend's/celery-flower's own
+  SCRIPT_NAME handling).
+- **A genuine bug in the vendored `common` library chart**:
+  `common.ingress.backend`'s port-type check (`{{- if typeIs "string"
+  .servicePort }}...{{- else if or (typeIs "int" .servicePort) (typeIs
+  "float64" .servicePort) }}...`) doesn't match the Go type Helm's own
+  `--set X=8080` CLI flag actually produces (`int64`, not `int`) — the
+  rendered Ingress backend port comes out **empty**, no error at
+  `helm template`/`helm upgrade` time, only a K8s API rejection
+  (`port name or number is required`). Confirmed by rendering the
+  isolated template with `--show-only templates/ingress.yaml`. Workaround
+  (not a chart-side fix — this lives in the shared `common` chart, out of
+  this repo's control): pass `ingress.servicePort` as the **port name**
+  (a string, e.g. `"proxy"`) rather than the raw port number whenever
+  setting it via `--set`/`--set-string` on the CLI — the chart's own
+  values.yaml file default (an unquoted YAML int) is unaffected, this only
+  bites when overriding it from the command line.
 
 ---
 
@@ -1200,6 +1455,7 @@ above looks unnecessary, it's explained here.
 | `m8flow-backend` | Template Gallery showed "No templates are available at this time" on every fresh install. Not a data/content issue as first assumed — the app ships 7 real, bundled sample template ZIPs (`m8flow-backend/sample_templates/*.zip`) and has a dedicated startup step (`load_sample_templates()`, gated by `M8FLOW_LOAD_SAMPLE_TEMPLATES`, defaults to `true` in the app's own `sample.env`) that loads them into the DB on every boot — this chart never wired that env var at all, not even as an empty/off default; it simply didn't exist anywhere in the chart. | Added `templates.loadSampleTemplates` (defaults `true`, matching the app's own `sample.env`), wired through both `configmap.yaml` (`M8FLOW_LOAD_SAMPLE_TEMPLATES`) and `deployment.yaml`'s `env:` list — adding the ConfigMap key alone wasn't sufficient on its own first attempt, a config value only reaches the container if something in the Deployment's `env:` actually references it via `configMapKeyRef`, a distinct step from just adding the key to the ConfigMap's `data:` block. Verified live by querying the `m8flow_templates` table directly — all 7 bundled samples are now present (`created_by = 'system'`), alongside the 2 templates already created manually during testing. |
 | `m8flow-nats-consumer`, `m8flow-notification-worker` | A repo-wide audit (triggered by finding 3 unguarded-empty fields in one day) found `keycloak.url`/`keycloak.hostname`, `backend.urlForFrontend`, and `openId.clientId`/`openId.serverUrl`/`openId.clientSecretKey` were **all** unguarded and defaulting to `""` on both charts — despite the exact same fields being `required(...)`-guarded on `m8flow-backend` since the earlier login-bug-chain fix pass. An earlier heuristic pass (grepping for `.Values.X` near the word "required" anywhere in the file) had wrongly counted these as already covered — they were referenced, just never actually wrapped in `required(...)`. Confirmed live and actively broken: both pods' logs showed repeated `ConnectionRefusedError`/`MaxRetryError` against `http://localhost:6842` (Keycloak's `config.py::keycloak_url()` falls back to this literal default when `KEYCLOAK_URL`/`M8FLOW_KEYCLOAK_URL` are both empty) every time `shared_realm_bootstrap` tried to reconcile the tenant/organization at startup — meaning this reconciliation had likely never once succeeded on either component. | Added the same `required(...)` guards `m8flow-backend` already has, with the same message style, to both charts' `configmap.yaml`/`secrets.yaml`. Applied live with the same values already used for `m8flow-backend` (same Keycloak client, same domain). Verified: the `Connection refused` errors are gone from both pods' logs after restart. |
 | `m8flow-nats-consumer`, `m8flow-notification-worker` | Same audit, lower severity: `backend.encryptionLib` and `spiffworkflow.wsgiPathPrefix` both defaulted to `""` on these two charts while `m8flow-backend`/`m8flow-celery-worker` correctly default to `cryptography`/`/api`. Not confirmed to cause an active failure the way the row above did, but a real inconsistency across charts that are supposed to share byte-identical encryption behavior (they decrypt data encrypted by each other) worth closing rather than leaving as a latent risk. | Defaulted both to match `m8flow-backend`'s values (`cryptography`, `/api`) on both charts. **Applying the `wsgiPathPrefix` fix live via `--set-string spiffworkflow.wsgiPathPrefix=/api` without `MSYS_NO_PATHCONV=1` on Windows Git Bash silently mangled the value into `C:/Program Files/Git/api`**, crash-looping both pods with `SPIFFWORKFLOW_BACKEND_WSGI_PATH_PREFIX must start with '/'` — caught immediately via a post-upgrade stability check (pods looked `Running` for ~25s before actually crash-looping), not assumed from a clean `helm upgrade` exit code. Re-applied correctly with `MSYS_NO_PATHCONV=1`; verified both pods stable with clean logs afterward. **A reminder of why "helm upgrade succeeded" and "pod shows Running" are both insufficient proof of a fix — wait past the first restart cycle and check logs.** |
+| Every install command in §5 using `ingress.annotations."alb.../listen-ports"` (backend, mcp-server-service, frontend, celery-flower, n8n) | The documented value `'[{"HTTP":80},{"HTTPS":443}]'` — copied verbatim into every install command in this doc — actually fails when run: Helm's own `--set`/`--set-string` value parser treats the comma *inside* the value as a top-level key=value separator, even though it's nested inside `[...]`, producing `Error: failed parsing --set-string data: key "{\"HTTPS\":443}]" has no value`. Confirmed live installing `m8flow-n8n` for the first time (2026-07-30) — the command "succeeded" on a retry only because the comma-free single-listener form was tried first, silently leaving the ALB with an HTTP-only listener (no 443) until the mistake was caught by explicitly checking `aws elbv2 describe-listeners` rather than trusting a clean `helm upgrade` exit code. Every other chart's install command in this doc has carried this same latent bug — none of them had been re-run from a clean shell to notice, since `--reuse-values` masked it (once a listener config is live, later upgrades never need to re-pass this flag). | Escaped the comma: `'[{"HTTP":80}\,{"HTTPS":443}]'` — Helm strips the backslash and stores the identical final annotation value (confirmed via `kubectl get ingress ... -o jsonpath='{.metadata.annotations...}'` showing the correct unescaped JSON server-side). Fixed in all 6 occurrences across this doc. **General lesson, same family as the MSYS path-mangling one above**: any `--set`/`--set-string` value containing an unescaped top-level comma needs `\,`, even when the comma looks "protected" inside brackets/quotes to a human reader — Helm's parser doesn't do real JSON-aware bracket matching. |
 
 ### Found by an actual clean-room fresh-install test
 
@@ -1209,8 +1465,10 @@ Everything above was found by auditing/upgrading an *already-running* deployment
 |---|---|---|
 | `m8flow-backend` | `spiffworkflow.authConfigs.zero.clientId` is `required(...)` in the chart but was **never mentioned anywhere** in §5's documented install command or §4a's required-fields table. A user following the docs exactly would have `helm install` fail on the very first chart that needs it, with no warning this was coming. Only surfaced because this test used the documented command verbatim instead of the live release's already-complete, already-correct `--reuse-values` history. | Added `--set spiffworkflow.authConfigs.zero.clientId="m8flow-backend"` to §5's install command and a row to §4a's table. |
 | `m8flow-backend`'s `tenant-sync-job.yaml` | A **genuinely new, latent bug**, only exposed by combining two things that had never happened together before: a truly fresh install, and this same day's `loadSampleTemplates` fix. Root cause: none of the 44 `m8f_tenant_id` foreign keys in this schema are deferrable, so `shared_realm_bootstrap`'s app-side reconciliation (`m8flow_backend/startup/shared_realm_bootstrap.py`, out of this repo's reach — see AGENTS.md's rules on the `m8flow` repo) updates child rows to reference the new Keycloak organization id *before* the parent `m8flow_tenant.id` row itself is updated to match — always backwards, given non-deferrable constraints, and previously invisible because `m8flow_templates` (the one table this actually hit) was *always empty* on every fresh install until today's `loadSampleTemplates` fix started actually populating it. `celery-worker` crash-looped on this repeatedly (`ForeignKeyViolation: insert or update on table "m8flow_templates" ... is not present in table "m8flow_tenant"`) — not a race that resolves with retries, a deterministic failure on every attempt. The live demo was never at risk retroactively: it reconciled its tenant id years before templates ever existed there, so this ordering bug's one problem table was always empty when *its* reconciliation ran. | This repo's own `templates/tenant-sync-job.yaml` (a `post-install,post-upgrade` Job, not the buggy app-side code path) already used the correct pattern for one table (`DELETE FROM refresh_token WHERE m8f_tenant_id = ...` — sidestep instead of migrate, since refresh tokens are trivially regenerable). Extended the same Job with an identical `DELETE FROM m8flow_templates WHERE m8f_tenant_id = '${CURRENT_ID}' AND created_by = 'system'` before the `UPDATE m8flow_tenant` — safe because `load_sample_templates()` is idempotent and recreates any missing ones on the next backend restart, and scoped to `created_by='system'` specifically so it can never touch anything a real user created. Verified live: `m8flow_tenant.id` correctly reconciled to the real organization id, `celery-worker` stopped crash-looping immediately after. |
+| `m8flow-celery-flower` | The basic-auth password was documented (right above, and in the chart's own comment) as "auto-generated and preserved across upgrades," but never actually was. `common.secrets.passwords.manage` preserves a password by `lookup`-ing the *existing* Secret for a key matching the `key` param it's given (`M8FLOW_BACKEND_CELERY_FLOWER_BASIC_AUTH_PASSWORD`) — but `secrets.yaml` only ever wrote the combined `user:password` string under a *different* key name (`M8FLOW_BACKEND_CELERY_FLOWER_BASIC_AUTH`, no `_PASSWORD` suffix). That lookup key never existed in the Secret, so the "preserve" branch never triggered — every single `helm upgrade`, including ones that touch nothing about this chart, minted a brand-new random password. Confirmed live: 10 revisions since Jul 27, the credential a user had bookmarked (`admin:XpmCgleKwyFtTn36`) no longer worked days later, with no one having intentionally rotated it. Found because the user asked "did the celery flower password change?" after noticing their saved credential stopped working, prompted by the `adminUiLinks` investigation below. | Added a second Secret key, `M8FLOW_BACKEND_CELERY_FLOWER_BASIC_AUTH_PASSWORD`, storing just the password (not the combined string) — exactly the key name/shape `passwords.manage`'s lookup expects, so it can actually find and reuse it next time. Verified live with two consecutive upgrades: first one still rotated the password one final time (the correct-named key didn't exist yet to look up), second one left it unchanged (`admin:rYl5Yf3d3sALMACX`, confirmed identical before/after). Current live credential is now stable — retrieve with the command above; anyone with the old bookmarked value needs to re-fetch it once, not on every future upgrade. **General lesson**: any future `passwords.manage` usage in this repo should be double-checked that its `key` param matches an actual field name written into that same Secret — a silent mismatch here was invisible via `helm template`/rendering (no error, just always-empty lookup), and only surfaces as "why did my password change again" days-to-weeks later. |
 | `m8flow-celery-flower` | Every backend-family chart auto-detects Keycloak's master-realm bootstrap admin as **two** values (`adminUser` + `adminPassword`) from `m8flow-iam`'s live Secret — except this one, which only ever had an `adminPassword` field. `m8flowIam.adminUser` didn't exist anywhere in the chart, so the admin password-grant call this component makes at every startup always sent an empty username, 401'ing every single time (`requests.exceptions.HTTPError: 401 Client Error: Unauthorized for url: http://m8flow-iam:6842/realms/master/protocol/openid-connect/token`). Confirmed this was **already happening on the live demo too**, not just the fresh-install test — it had just never been looked at closely enough to notice, since Flower's core monitoring function still worked fine regardless. | Added `m8flowIam.adminUser` (auto-detected from `m8flow-iam`'s Secret, identical pattern to every sibling chart), wired through `secrets.yaml` and `deployment.yaml`'s `env:` list. Applied to both the fresh-install test and the live demo; verified the `401` is gone from both. |
-| `m8flow-backend` | A line-by-line audit of the app's own `m8flow/sample.env` (the source of truth for every env var the app reads, for local dev) against every chart found 5 real fields missing entirely: `SPIFFWORKFLOW_BACKEND_AUTH_CONFIGS__{0,1}__label` (display labels for the two realm auth configs — cosmetic, but genuinely absent) and `M8FLOW_NATS_UI_URL`/`M8FLOW_MCP_SERVER_URL`/`M8FLOW_CELERY_FLOWER_URL` (browser-reachable links the app embeds in its own super-admin UI so users can find these features without being told the URL out-of-band — real functionality, silently missing since these charts were authored). Both `mcp-server-service` and `celery-flower` have had real external URLs since earlier this same session; nothing surfaced that in-app. | Added all 5 as new chart fields (`spiffworkflow.authConfigs.{zero,one}.label`, new `adminUiLinks.{natsUiUrl,mcpServerUrl,celeryFlowerUrl}` block), wired through `configmap.yaml` and `deployment.yaml`'s `env:` list, set to the real live URLs. `natsUiUrl` deliberately stays empty (§5) — `m8flow-nats-ui` has no external ingress here, and the app's own convention treats an empty value as "hide this section," not "broken link." **Applying this surfaced the sharper `--reuse-values` gotcha documented at the top of §5** — omitting even one sibling of a brand-new nested values block broke the deployment outright (`CreateContainerConfigError`), not just silently. |
+| `m8flow-backend` | A line-by-line audit of the app's own `m8flow/sample.env` (the source of truth for every env var the app reads, for local dev) against every chart found 5 real fields missing entirely: `SPIFFWORKFLOW_BACKEND_AUTH_CONFIGS__{0,1}__label` (display labels for the two realm auth configs — cosmetic, but genuinely absent) and `M8FLOW_NATS_UI_URL`/`M8FLOW_MCP_SERVER_URL`/`M8FLOW_CELERY_FLOWER_URL` (browser-reachable links the app embeds in its own super-admin UI so users can find these features without being told the URL out-of-band — real functionality, silently missing since these charts were authored). Both `mcp-server-service` and `celery-flower` have had real external URLs since earlier this same session; nothing surfaced that in-app. | Added all 5 as new chart fields (`spiffworkflow.authConfigs.{zero,one}.label`, new `adminUiLinks.{natsUiUrl,mcpServerUrl,celeryFlowerUrl}` block), wired through `configmap.yaml` and `deployment.yaml`'s `env:` list, set to the real live URLs. `natsUiUrl` deliberately stays empty (§5) — `m8flow-nats-ui` has no external ingress here, and the app's own convention treats an empty value as "hide this section," not "broken link." **Applying this surfaced the sharper `--reuse-values` gotcha documented at the top of §5** — omitting even one sibling of a brand-new nested values block broke the deployment outright (`CreateContainerConfigError`), not just silently. **Corrected below — this row's fix wired the block onto the wrong chart entirely.** |
+| `m8flow-backend` (fix was on the wrong chart) | QA reported two live bugs on `demo.m8flow.ai`: the super-admin Celery tab showed the browser error "localhost refused to connect.", and the NATS tab wasn't visible at all. Root cause traced through `m8flow-frontend/src/utils/useConfig.ts` (app repo, read-only): `CELERY_FLOWER_URL`/`NATS_UI_URL`/`MCP_SERVER_URL` are resolved by `getRuntimeOrBuildConfig()`, which reads `window.spiffworkflowFrontendJsenv.<name>` first — a global populated **only** by the frontend container's own entrypoint script (`m8flow_frontend_entrypoint.sh`, app repo), which maps plain env vars (`M8FLOW_CELERY_FLOWER_URL` etc.) from **its own pod's environment** into `index.html` at container startup. The row directly above wired these three values onto `m8flow-backend`'s chart instead — `m8flow-backend`'s Python source never reads any of these three env var names (confirmed: zero matches across the whole backend repo), so that wiring was silently inert from the moment it was added. With no runtime value available, the frontend fell through to its Vite **build-time** fallback (`vite.config.ts`): `natsUiUrl` defaults to `''` (→ tab hidden, `NATS_MONITORING_ENABLED = Boolean(NATS_UI_URL)`), `celeryFlowerUrl` defaults to the hardcoded local-dev value `'http://localhost:6850'` — baked into the Docker image at build time, which is exactly why the browser tried (and failed) to reach `localhost`. QA's colleague's theory that this needed "a separate build" was reasonable given the symptom, but incorrect: the runtime-injection path exists precisely so these URLs never require an image rebuild. | Removed the dead `adminUiLinks` block entirely from `m8flow-backend` (`values.yaml`, `configmap.yaml`, `deployment.yaml`). Re-added the identical block on `m8flow-frontend` instead (same field names, same `configmap.yaml`/`deployment.yaml` `env:` wiring pattern), and moved the `--set adminUiLinks.*` flags from backend's install command to frontend's (§5). Verified via `helm template` that backend's render no longer references any of the three URLs and frontend's render now sets all three as plain container env vars, matching exactly what the entrypoint script expects. Applied live to `demo.m8flow.ai` (`m8flow-backend` rev 36, `m8flow-frontend` rev 8, both rolled out healthy) — confirmed by reading the running frontend pod's actual served `index.html`: `window.spiffworkflowFrontendJsenv.M8FLOW_CELERY_FLOWER_URL = 'https://demo.m8flow.ai/flower/'` is now present (was previously absent, hence the Vite `localhost:6850` build-time fallback). The Celery bug is fully fixed. `M8FLOW_NATS_UI_URL` is correctly still absent from the injected config, by design — `natsUiUrl` stays `""` because `m8flow-nats-ui` still has no real external ingress (see §12); the NATS tab staying hidden is now confirmed to be this deliberate default working as intended, not a wiring bug. Whether to actually expose `m8flow-nats-ui` externally (the chart already supports `ingress.enabled`, just never given a real `hostname`) is a separate decision — NATS UI has no built-in authentication of its own, so doing so would need some access-control layer (ALB-level basic auth/Cognito, IP allowlist, etc.) decided on purpose, not as a side effect of this fix. |
 
 **The rest of the sample.env audit — checked, not acted on, documented here so the finding isn't lost**: `SPIFFWORKFLOW_BACKEND_OPEN_ID_ADDITIONAL_VALID_ISSUERS`, `SPIFFWORKFLOW_BACKEND_AUTH_CONFIGS__1__additional_valid_client_ids`, `KEYCLOAK_ENABLE_CLIENT_AUTH`, `M8FLOW_KEYCLOAK_SPOKE_CLIENT_ID`, `SPIFFWORKFLOW_BACKEND_API_PATH_PREFIX`, `M8FLOW_FRONTEND_BASE_URL`, `M8FLOW_STARTUP_DIAGNOSTICS`, `M8FLOW_EXTERNAL_FORM_LINK_TTL_SECONDS`, and `M8FLOW_NOTIFICATION_SWEEP_{INTERVAL,GRACE}_SECONDS`/`MAX_ATTEMPTS` are all confirmed absent from every chart in this repo too. None were wired, for these reasons:
 - `M8FLOW_KEYCLOAK_SPOKE_CLIENT_ID`, `SPIFFWORKFLOW_BACKEND_API_PATH_PREFIX`, `M8FLOW_FRONTEND_BASE_URL`, `M8FLOW_STARTUP_DIAGNOSTICS` — the app's own documented fallback (in `sample.env`'s comments or `config.py`) already matches what this deployment needs (`m8flow-backend`, `/v1.0`, falls back to `publicBaseUrl`, `false` respectively) — confirmed by observed behavior matching those defaults throughout this session, not just assumed.
@@ -1270,10 +1528,12 @@ Everything above was found by auditing/upgrading an *already-running* deployment
   (new IRSA role + Helm-installed EBS CSI driver, same pattern as the
   existing EFS CSI/LB Controller/Cluster Autoscaler roles), not something
   fixable here.
-- **`m8flow-jira-mcp` has no Helm chart, image, or source in this repo at
-  all.** Confirmed via `ls charts/`. `m8flow-mcp-server-service` and
-  `m8flow-notification-worker` both now have charts (authored and deployed
-  this session — see §5) and are excluded from this list.
+- ~~`m8flow-jira-mcp` has no Helm chart, image, or source in this repo at
+  all.~~ **Outdated as of 2026-07-29** — both `m8flow-jira-mcp` and
+  `m8flow-n8n` now have charts (§5), authored against the real images
+  already running in QA ECS. `m8flow-mcp-server-service` and
+  `m8flow-notification-worker` also now have charts (authored and deployed
+  earlier this session — see §5).
 - **The seeded `m8flow` tenant's `id` never matches Keycloak's actual
   generated Organization ID on a fresh install.** Fully worked around at
   the orchestration layer now — see §4b for the automated Helm hook Job
@@ -1374,7 +1634,7 @@ Both provisioned on the *same* underlying EFS filesystem —
 
 ### What uses EFS, and which storage class
 
-**"Mount path" below is where the volume lands inside the container. "EFS-side path" is the root directory that same access point exposes on the filesystem itself — the value you'd see in the AWS Console under EFS → Access points → Path. These are two unrelated strings by design** (an access point rooted at `/demo/nats_ui_data` on EFS can mount at `/db` inside a container simply because that's where the app expects its data directory) — don't expect them to match, and don't read a mismatch as a bug. The one exception: `m8flow-redis`'s access point is **dynamically provisioned** (the `efs-demo` StorageClass, not Terraform), so it has no human-readable name — the CSI driver mints an opaque `/demo/pvc-<uuid>` directory and a matching AWS access point with no `Name` tag the moment the PVC is created. If you're looking at the EFS console and counting access points, expect **9 total**: the 7 named ones below + 1 bare `demo` root (Terraform pre-creates this so the dynamic provisioner has a valid parent directory to nest under — it isn't mounted by any pod itself) + Redis's unnamed dynamic one.
+**"Mount path" below is where the volume lands inside the container. "EFS-side path" is the root directory that same access point exposes on the filesystem itself — the value you'd see in the AWS Console under EFS → Access points → Path. These are two unrelated strings by design** (an access point rooted at `/demo/nats_ui_data` on EFS can mount at `/db` inside a container simply because that's where the app expects its data directory) — don't expect them to match, and don't read a mismatch as a bug. The one exception: `m8flow-redis`'s access point is **dynamically provisioned** (the `efs-demo` StorageClass, not Terraform), so it has no human-readable name — the CSI driver mints an opaque `/demo/pvc-<uuid>` directory and a matching AWS access point with no `Name` tag the moment the PVC is created. If you're looking at the EFS console and counting access points, expect **10 total** (as of 2026-07-30, after cleaning up 2 orphaned ones — see the full raw ID reference table right after this one): the 9 named ones below + 1 bare `demo` root (Terraform pre-creates this so the dynamic provisioner has a valid parent directory to nest under — it isn't mounted by any pod itself) + Redis's unnamed dynamic one. Every single one is now genuinely bound to something — confirmed via `kubectl get pv` showing `Bound` on all 10, no `Released`/orphaned entries left.
 
 | Component(s) | Volume | Storage class | EFS-side path | Mount path (in container) | Confirmed live |
 |---|---|---|---|---|---|
@@ -1387,6 +1647,26 @@ Both provisioned on the *same* underlying EFS filesystem —
 | `m8flow-nats-ui` | `nats-ui-data` | `efs-demo-static` (static, named `nats_ui_data` access point, dedicated) | `/demo/nats_ui_data` | `/db` | ✅ |
 | `m8flow-notification-worker` | `process-models` and `templates` (two mounts, **one PVC**) | `efs-demo-static` (static, named `notification_worker_data` access point, dedicated) | `/demo/notification_worker_data` | `/data/process_models` (`subPath: process_models`), `/data/templates` (`subPath: templates`) — same PVC mounted twice, split via `subPath` since this component gets one dedicated access point, not two | ✅ — write test confirmed the two subdirectories are isolated from each other |
 | `m8flow-celery-flower` | — | none (`persistence.enabled=false`) | — | — | ephemeral `emptyDir`, deliberate — holds no data that needs to survive a restart |
+| `m8flow-n8n` | `n8n-data` | `efs-demo-static` (static, named `n8n_data` access point, dedicated) | `/demo/n8n_data` | `/home/node/.n8n` | ✅ — installed 2026-07-30, mount confirmed live (`df -h /home/node/.n8n` shows the real NFS mount, DB migrations ran and wrote to it) |
+
+**Full raw access-point reference (2026-07-30)** — every access point that actually exists on `fs-04fbdf8906d3bf3e5` right now, confirmed live via `aws efs describe-access-points`, cross-referenced against `kubectl get pv -o custom-columns=...` to see which are genuinely bound to something vs. orphaned:
+
+| Access Point ID | Name (if any) | EFS-side path | Component | Status |
+|---|---|---|---|---|
+| `fsap-0826a4739650563a2` | `m8flow-ap-demo` | `/demo` | — (root anchor) | Not mounted by any pod — just lets dynamic provisioning nest under it |
+| `fsap-00946eba7a8a92ab4` | `m8flow-ap-demo-templates` | `/demo/templates` | backend + celery-worker + nats-consumer | ✅ In use (shared) |
+| `fsap-08f50deb3121508da` | `m8flow-ap-demo-process-models` | `/demo/process_models` | backend + celery-worker + nats-consumer | ✅ In use (shared) |
+| `fsap-0e7bb9001bd44a3d6` | `m8flow-ap-demo-smtp-attachments` | `/demo/smtp_attachments` | connector-proxy | ✅ In use |
+| `fsap-0f9f94bb69142eab9` | `m8flow-ap-demo-data` | `/demo/data` | minio | ✅ In use |
+| `fsap-05854ba57c3a0b6f4` | `m8flow-ap-demo-nats-data` | `/demo/nats_data` | nats | ✅ In use |
+| `fsap-0774f15328e5dcfdf` | `m8flow-ap-demo-notification-worker-data` | `/demo/notification_worker_data` | notification-worker | ✅ In use |
+| `fsap-0a71be1be3df7e65f` | `m8flow-ap-demo-nats-ui-data` | `/demo/nats_ui_data` | nats-ui | ✅ In use |
+| `fsap-04b445cb17894ac22` | `m8flow-ap-demo-n8n-data` | `/demo/n8n_data` | n8n | ✅ In use |
+| `fsap-0c87645230b972c0e` | *(none — dynamic)* | `/demo/pvc-3a0abc05-97a9-4f5b-84e5-4d2e036078e5` | redis | ✅ In use — `Bound`, PV `pvc-3a0abc05-...`, claimed by `demo/redis-data-m8flow-redis-0` |
+~~`fsap-0bed10fead9fc2e6d` | *(none — dynamic)* | `/demo/pvc-451df044-c8e8-48cc-bba9-e3a6df618e06` | — | Orphaned~~ — **deleted 2026-07-30** (`kubectl delete pv` + `aws efs delete-access-point`). Was claimed by `redis-data-m8flow-redis-0` in the now-deleted `m8flow-install-test` namespace (the earlier fresh-install verification test); never cleaned up when that namespace itself was torn down.
+~~`fsap-0f685db0a0ebeb259` | *(none — dynamic)* | `/demo/pvc-d2bf92f6-c6bb-4243-b3ba-d2f84e58c305` | — | Orphaned~~ — **deleted 2026-07-30**, same story, `minio-data-m8flow-minio-0`'s copy from that same test.
+
+Both confirmed gone via `aws efs describe-access-points` (down to the expected 10) and `kubectl get pv` (every remaining PV shows `Bound`, none `Released`).
 
 Wiring on the Helm side uses each chart's existing (previously unused)
 `<volume>.persistence.existingClaim` field — `m8flow-backend`'s/
@@ -1806,9 +2086,15 @@ current state and honest gaps. What's left, roughly in priority order:
    `m8flow-backend` image, not a separate service.
 5. ~~Author a Helm chart for `mcp-server-service`~~ — done, confirmed
    healthy (§5/§6), `GET /health` returns 200. Not exposed externally yet
-   (no ingress wired) — see §5 for what that needs. `jira-mcp` and `n8n`
-   have **no image or source at all** yet, in any of this project's three
-   repos — nothing to deploy, revisit once either exists.
+   (no ingress wired) — see §5 for what that needs.
+5b. ~~Author Helm charts for `jira-mcp` and `n8n`~~ — done (2026-07-29, §5).
+   The earlier note above claiming these had "no image or source at all"
+   was wrong by this point — both were already running in the QA ECS
+   cluster (confirmed via `aws ecs list-task-definition-families`), just
+   never ported to a Helm chart here. `helm template`-validated against
+   the real QA task definitions field-for-field. Installed into the
+   `demo` namespace the next day (2026-07-30) — both confirmed healthy,
+   see §5.
 5a. ~~Install `m8flow-nats-ui`~~ — done, confirmed healthy (§5). The chart
    already existed in this repo, just had never been installed — hit and
    fixed the same `volumeClaimTemplates`-on-Deployment bug every other

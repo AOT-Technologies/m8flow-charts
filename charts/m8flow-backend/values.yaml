@@ -728,20 +728,6 @@ nats:
   url: ""
   tokenSalt: ""
 
-# Browser-reachable URLs embedded in the super-admin UI so users can find
-# and click through to these features from inside the app itself, instead
-# of needing to be told the URL out-of-band - none of these were wired into
-# this chart at all before (found via an audit against the app's own
-# sample.env). Each is optional per the app's own convention: leaving one
-# empty hides that UI section/page entirely rather than showing a broken
-# link, so it's safe to leave unset for any feature not actually exposed
-# in a given environment (e.g. natsUiUrl below, deliberately left empty -
-# m8flow-nats-ui has no external ingress in this deployment, see §12).
-adminUiLinks:
-  natsUiUrl: ""
-  mcpServerUrl: ""
-  celeryFlowerUrl: ""
-
 sqlalchemy:
   echo: false
 

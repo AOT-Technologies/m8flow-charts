@@ -19,6 +19,10 @@ spec:
         app.kubernetes.io/component: m8flow-nats-ui
       annotations:
         checksum/configuration: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
+        checksum/nginx-config: {{ include (print $.Template.BasePath "/proxy-config.yaml") . | sha256sum }}
+        {{- if not .Values.existingSecret }}
+        checksum/secret: {{ include (print $.Template.BasePath "/secrets.yaml") . | sha256sum }}
+        {{- end }}
         {{- if .Values.podAnnotations }}
         {{- include "common.tplvalues.render" (dict "value" .Values.podAnnotations "context" $) | nindent 8 }}
         {{- end }}
@@ -55,7 +59,32 @@ spec:
       {{- if .Values.podSecurityContext.enabled }}
       securityContext: {{- include "common.compatibility.renderSecurityContext" (dict "secContext" .Values.podSecurityContext "context" $) | nindent 8 }}
       {{- end }}
-      containers:       
+      initContainers:
+        # Generates the nginx sidecar's htpasswd file at pod startup. Needs
+        # the real `htpasswd` binary - not something Helm's own template
+        # functions can produce (no bcrypt/crypt hash support in Sprig).
+        - name: htpasswd-init
+          image: {{ include "m8flow-nats-ui.htpasswd.image" . }}
+          imagePullPolicy: {{ .Values.htpasswdImage.pullPolicy | quote }}
+          command:
+            - sh
+            - -c
+            - htpasswd -bc /htpasswd-dir/.htpasswd "$NATS_UI_BASIC_AUTH_USER" "$NATS_UI_BASIC_AUTH_PASSWORD"
+          env:
+            - name: NATS_UI_BASIC_AUTH_USER
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.existingSecret | default (include "common.names.fullname" .) }}
+                  key: NATS_UI_BASIC_AUTH_USER
+            - name: NATS_UI_BASIC_AUTH_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.existingSecret | default (include "common.names.fullname" .) }}
+                  key: NATS_UI_BASIC_AUTH_PASSWORD
+          volumeMounts:
+            - name: nginx-htpasswd
+              mountPath: /htpasswd-dir
+      containers:
         - name: m8flow-nats-ui
           image: {{ include "m8flow-nats-ui.image" . }}
           imagePullPolicy: {{ .Values.image.pullPolicy | quote }}
@@ -110,10 +139,33 @@ spec:
             {{- if .Values.extraVolumeMounts }}
             {{- include "common.tplvalues.render" (dict "value" .Values.extraVolumeMounts "context" $) | nindent 12 }}
             {{- end }}
-            {{- if .Values.sidecars }}
-            {{- include "common.tplvalues.render" ( dict "value" .Values.sidecars "context" $) | nindent 8 }}
-            {{- end }}
+        - name: nginx
+          image: {{ include "m8flow-nats-ui.nginx.image" . }}
+          imagePullPolicy: {{ .Values.ExtraContainer.image.pullPolicy | quote }}
+          ports:
+            - name: proxy
+              containerPort: {{ .Values.containerPorts.proxy }}
+              protocol: TCP
+          volumeMounts:
+            - name: nginx-config-volume
+              mountPath: /etc/nginx/nginx.conf
+              subPath: nginx.conf
+            - name: nginx-htpasswd
+              mountPath: /etc/nginx/htpasswd
+              readOnly: true
+            - name: nginx-cache
+              mountPath: /var/cache/nginx
+        {{- if .Values.sidecars }}
+        {{- include "common.tplvalues.render" ( dict "value" .Values.sidecars "context" $) | nindent 8 }}
+        {{- end }}
       volumes:
+        - name: nginx-config-volume
+          configMap:
+            name: {{ include "common.names.fullname" . }}-nginx-config
+        - name: nginx-htpasswd
+          emptyDir: {}
+        - name: nginx-cache
+          emptyDir: {}
         {{- if not .Values.persistence.enabled }}
         - name: nats-ui-data
           emptyDir: {}

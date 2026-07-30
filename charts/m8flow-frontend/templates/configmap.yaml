@@ -14,6 +14,14 @@ data:
   MULTI_TENANT_ON: {{ .Values.multiTenantOn | quote }}
   SPIFFWORKFLOW_FRONTEND_INTERNAL_PORT: {{ .Values.spiffWorkflowFrontendInternalPort | quote }}
 
+  # Read directly by the frontend container's own entrypoint script at
+  # startup (NOT by the React app itself) - it maps these plain names into
+  # window.spiffworkflowFrontendJsenv inside index.html. Empty hides the
+  # corresponding UI section/page (app's own convention, see values.yaml).
+  M8FLOW_NATS_UI_URL: {{ .Values.adminUiLinks.natsUiUrl | quote }}
+  M8FLOW_MCP_SERVER_URL: {{ .Values.adminUiLinks.mcpServerUrl | quote }}
+  M8FLOW_CELERY_FLOWER_URL: {{ .Values.adminUiLinks.celeryFlowerUrl | quote }}
+
 
 
    

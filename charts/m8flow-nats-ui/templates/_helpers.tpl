@@ -78,6 +78,20 @@ Return true if a configmap object should be created
 {{- end -}}
 
 {{/*
+    Return the proper m8flow-nats-ui nginx sidecar image name
+*/}}
+{{- define "m8flow-nats-ui.nginx.image" -}}
+{{ include "common.images.image" (dict "imageRoot" .Values.ExtraContainer.image "global" .Values.global) }}
+{{- end -}}
+
+{{/*
+    Return the proper m8flow-nats-ui htpasswd-generator image name
+*/}}
+{{- define "m8flow-nats-ui.htpasswd.image" -}}
+{{ include "common.images.image" (dict "imageRoot" .Values.htpasswdImage "global" .Values.global) }}
+{{- end -}}
+
+{{/*
 Return the proper Docker Image Registry Secret Names
 */}}
 {{- define "m8flow-nats-ui.imagePullSecrets" -}}

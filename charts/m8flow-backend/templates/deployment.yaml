@@ -217,21 +217,6 @@ spec:
                 configMapKeyRef:
                   name: {{ include "common.names.fullname" . }}
                   key: M8FLOW_NATS_TOKEN_SALT
-            - name: M8FLOW_NATS_UI_URL
-              valueFrom:
-                configMapKeyRef:
-                  name: {{ include "common.names.fullname" . }}
-                  key: M8FLOW_NATS_UI_URL
-            - name: M8FLOW_MCP_SERVER_URL
-              valueFrom:
-                configMapKeyRef:
-                  name: {{ include "common.names.fullname" . }}
-                  key: M8FLOW_MCP_SERVER_URL
-            - name: M8FLOW_CELERY_FLOWER_URL
-              valueFrom:
-                configMapKeyRef:
-                  name: {{ include "common.names.fullname" . }}
-                  key: M8FLOW_CELERY_FLOWER_URL
             - name: FLASK_APP
               valueFrom:
                 configMapKeyRef:
@@ -430,9 +415,6 @@ spec:
             {{- if .Values.extraVolumeMounts }}
             {{- include "common.tplvalues.render" (dict "value" .Values.extraVolumeMounts "context" $) | nindent 12 }}
             {{- end }}
-            {{- if .Values.sidecars }}
-            {{- include "common.tplvalues.render" ( dict "value" .Values.sidecars "context" $) | nindent 8 }}
-            {{- end }}
         - name: nginx
           {{- if .Values.containerSecurityContext.enabled }}
           securityContext: {{- include "common.compatibility.renderSecurityContext" (dict "secContext" .Values.containerSecurityContext "context" $) | nindent 12 }}
@@ -446,6 +428,9 @@ spec:
               subPath: nginx.conf
             - name: nginx-cache
               mountPath: /var/cache/nginx
+        {{- if .Values.sidecars }}
+        {{- include "common.tplvalues.render" ( dict "value" .Values.sidecars "context" $) | nindent 8 }}
+        {{- end }}
       volumes:
       - name: nginx-cache
         emptyDir: {}  
