@@ -1075,6 +1075,10 @@ helm upgrade --install m8flow-n8n charts/m8flow-n8n -n demo --reuse-values \
   `# --- EFS-backed persistent storage - PV/PVC already created, see below --- ` \
   --set persistence.enabled=true \
   --set persistence.existingClaim=m8flow-demo-n8n-data \
+  `# --- n8n needs to know its own real external URL, or it assumes localhost:5678 for its editor UI's own REST/telemetry calls ---` \
+  --set-string n8n.host="n8n.$DOMAIN" \
+  --set-string n8n.protocol="https" \
+  --set-string n8n.webhookUrl="https://n8n.$DOMAIN/" \
   --set ingress.ingressClassName=alb \
   --set ingress.hostname="n8n.$DOMAIN" \
   --set-string ingress.annotations."alb\.ingress\.kubernetes\.io/scheme"=internet-facing \
@@ -1083,6 +1087,8 @@ helm upgrade --install m8flow-n8n charts/m8flow-n8n -n demo --reuse-values \
   --set-string ingress.annotations."alb\.ingress\.kubernetes\.io/ssl-redirect"="443" \
   --set-string ingress.annotations."alb\.ingress\.kubernetes\.io/listen-ports"='[{"HTTP":80}\,{"HTTPS":443}]'
 ```
+
+**Found in a post-deploy browser check, fixed same day**: without `n8n.host`/`n8n.webhookUrl` set, the browser console showed repeated `net::ERR_CONNECTION_REFUSED` against `http://localhost:5678/rest/telemetry/proxy/v1/track` — n8n defaults to its own container-internal address (`localhost:5678`) when computing its editor UI's base URL, and the *browser*, not the pod, tries to reach that address and obviously can't. `WEBHOOK_URL` is the one that actually controls the computed base URL (despite the name — it's not just for webhooks); `N8N_HOST`/`N8N_PROTOCOL` are set too for clarity per n8n's own docs. Also added `n8n.proxyHops: "1"` (`N8N_PROXY_HOPS`) separately — without it, Express logs a real `ValidationError` on every request since it doesn't trust the ALB's `X-Forwarded-For` header, which would also make n8n's own rate-limiter misidentify client IPs. Verified both fixes live: `GET /rest/settings` now reports `https://n8n.demo.m8flow.ai/...` URLs, and the `X-Forwarded-For` warning is gone from the pod's logs.
 
 **Own dedicated ALB, not the shared backend/frontend/iam group** — matches
 the ECS reference exactly: `m8flow-qa-n8n` has its own internet-facing ALB
