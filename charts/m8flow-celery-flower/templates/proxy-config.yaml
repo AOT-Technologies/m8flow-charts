@@ -12,6 +12,16 @@ data:
   nginx.conf: |
     events { worker_connections 1024; }
     http {
+      # Modest headroom above nginx's stock default (client_header_buffer_size
+      # 1k, large_client_header_buffers 4x8k) for real logged-in browsers'
+      # Cookie headers (Keycloak session cookies on the shared
+      # demo.m8flow.ai domain). Preemptive here, not root-caused the same
+      # way - see m8flow-nats-ui's proxy-config.yaml for the fuller story:
+      # a live 431 there turned out to actually be nats-nui's own upstream
+      # header limit, not nginx's, so don't assume this alone would fix an
+      # identical 431 here without checking the upstream first.
+      client_header_buffer_size 8k;
+      large_client_header_buffers 4 16k;
       server {
         client_max_body_size {{ .Values.maxSizePayload }};
         listen {{ .Values.ingress.servicePort }};
