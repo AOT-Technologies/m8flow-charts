@@ -1359,6 +1359,26 @@ effect, check whether the layer you're tuning is actually the one
 generating the error — `curl`/`wget` straight to the upstream port,
 bypassing your own proxy, settles it in one request.
 
+**A second, separate bug found the same way (2026-07-31)**: even with the
+431 fixed and NATS credentials confirmed correct — independently proved
+by sending a raw NATS protocol `CONNECT`/`PING` straight to
+`m8flow-nats:4222` from a pod and getting back `PONG` — the connection
+still showed a stuck warning icon in the UI. Browser console showed
+repeated `WebSocket connection to wss://.../nats-ui/api/sub/... failed`.
+nats-nui streams live subscription/message data over a WebSocket, not
+just plain HTTP, and this nginx sidecar never had the `Upgrade`/
+`Connection` header handling needed to proxy that upgrade handshake —
+nginx was silently treating it as an ordinary HTTP request, which no
+upstream can complete as a WebSocket. Fixed with the standard nginx
+WebSocket reverse-proxy pattern: a `map $http_upgrade $connection_upgrade`
+block plus `proxy_http_version 1.1`, `proxy_set_header Upgrade
+$http_upgrade`, `proxy_set_header Connection $connection_upgrade`, and a
+long `proxy_read_timeout` (subscription streams are long-lived and idle
+by nature — the default 60s would silently kill them). Verified the
+upgrade handshake now reaches the upstream cleanly (a made-up test path
+got a normal 404 from the app itself, not a connection-level rejection
+from nginx).
+
 Then wire the real URL into the frontend so the NATS tab actually appears
 (§5's `frontend` section, `adminUiLinks.natsUiUrl`):
 ```bash
