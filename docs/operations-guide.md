@@ -1335,6 +1335,30 @@ kubectl get secret m8flow-nats-ui -n demo -o jsonpath='{.data.NATS_UI_BASIC_AUTH
 Verified live: `curl https://demo.m8flow.ai/nats-ui/` → `401` with no
 credentials, `200` with `-u admin:<password>`.
 
+**Found and fixed the next day (2026-07-31), reported by a real user**:
+`431 Request Header Fields Too Large` in the browser, only after logging
+into the main app first — never reproducible with a bare `curl` (sends no
+cookies). Looked exactly like a textbook "nginx's header buffers are too
+small for a real Cookie header" case, and raising this sidecar's own
+`client_header_buffer_size`/`large_client_header_buffers` (tried up to
+`64k`/8 buffers) had **zero effect** on the failure threshold (~4KB
+either way) — because nginx was never the one rejecting the request.
+Proved this by hitting nats-nui directly on its own port (`31311`),
+bypassing this nginx sidecar entirely, and getting the identical 431 at
+the identical threshold — the limit is in **nats-nui's own embedded HTTP
+server**, not anything this chart configures. Real fix: nats-nui has no
+legitimate use for the browser's Keycloak SSO session cookies anyway
+(its own auth is this sidecar's basic-auth layer, not cookie-based) — add
+`proxy_set_header Cookie "";` before the `proxy_pass`, so nats-nui never
+sees the oversized header at all. Kept a modest client-facing buffer
+bump (`client_header_buffer_size 8k`, `large_client_header_buffers 4
+16k`) for headroom, well above any realistic session-cookie size. Verified
+end-to-end through the real ALB path with cookies up to 10KB — all `200
+OK`. **General lesson**: when a fix that should obviously work has zero
+effect, check whether the layer you're tuning is actually the one
+generating the error — `curl`/`wget` straight to the upstream port,
+bypassing your own proxy, settles it in one request.
+
 Then wire the real URL into the frontend so the NATS tab actually appears
 (§5's `frontend` section, `adminUiLinks.natsUiUrl`):
 ```bash
