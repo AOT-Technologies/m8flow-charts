@@ -13,6 +13,15 @@ data:
     pid /tmp/nginx.pid;
     events { worker_connections 1024; }
     http {
+      # Modest headroom above nginx's stock default (client_header_buffer_size
+      # 1k, large_client_header_buffers 4x8k=32k total) for the
+      # client-facing side only - real Keycloak session cookies run a
+      # few KB, comfortably under nginx's own default already, but this
+      # gives margin without the excess of the 64k/8-buffer values tried
+      # (and ruled out as irrelevant) while diagnosing the actual root
+      # cause below.
+      client_header_buffer_size 8k;
+      large_client_header_buffers 4 16k;
       server {
         listen {{ .Values.containerPorts.proxy }};
 
@@ -32,6 +41,23 @@ data:
           proxy_set_header X-Real-IP $remote_addr;
           proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
           proxy_set_header X-Forwarded-Proto $http_x_forwarded_proto;
+          # nats-nui (the upstream app) has its own small internal HTTP
+          # header-size limit - confirmed by hitting it directly on its own
+          # port, bypassing this nginx sidecar entirely, and getting the
+          # identical 431 at the same ~4KB threshold regardless of any
+          # buffer setting configured here. Raising client_header_buffer_size/
+          # large_client_header_buffers on THIS proxy (tried first, up to
+          # 64k/8 buffers) had zero effect, because nginx was never the one
+          # rejecting the request - it was faithfully relaying nats-nui's own
+          # 431. nats-nui has no legitimate use for the browser's Keycloak
+          # SSO session cookies anyway (its own auth is this nginx sidecar's
+          # basic-auth layer, not cookie-based) - once real users started
+          # logging into the main app first, their accumulated session
+          # cookies on the shared demo.m8flow.ai domain pushed every
+          # request here over that limit. Stripping Cookie before proxying
+          # is the actual fix: nats-nui never sees the oversized header at
+          # all, and loses nothing it needed.
+          proxy_set_header Cookie "";
         }
 
         location = /nats-ui {
