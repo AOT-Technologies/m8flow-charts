@@ -2,9 +2,9 @@ apiVersion: v2
 name: m8flow-celery-flower
 description: m8flow-celery-flower is to generate pdf with form submission data and it's provided by formsflow.
 icon: "https://raw.githubusercontent.com/AOT-Technologies/forms-flow-ai/develop/.images/logo.png"
-version: v1.0.0
+version: 1.0.0
 type: application
-appVersion: "1.0.0"
+appVersion: "v1.0.0"
 dependencies:
 - name: common
   repository: oci://registry-1.docker.io/m8flow

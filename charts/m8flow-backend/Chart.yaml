@@ -2,9 +2,9 @@ apiVersion: v2
 name: m8flow-backend
 description: m8flow-backend is an adaptive tier for correlating form management, BPM and analytics together. The goal of the REST API is to provide access to all relevant interfaces of the system provided by formsflow.
 icon: "https://raw.githubusercontent.com/AOT-Technologies/forms-flow-ai/develop/.images/logo.png"
-version: v8.4.0
+version: 1.0.0
 type: application
-appVersion: "v8.4.0"
+appVersion: "v1.0.0"
 dependencies:
 - name: common
   repository: oci://registry-1.docker.io/m8flow

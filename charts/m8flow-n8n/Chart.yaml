@@ -2,9 +2,9 @@ apiVersion: v2
 name: m8flow-n8n
 description: n8n workflow-automation engine, deployed alongside m8flow for internal automation workflows (e.g. notification/integration flows triggered from m8flow events). Not part of the SpiffArena/m8flow application itself - a separate open-source tool (n8n.io), same pattern as running any other third-party service in this cluster.
 icon: "https://raw.githubusercontent.com/AOT-Technologies/forms-flow-ai/develop/.images/logo.png"
-version: v1.0.0
+version: 1.0.0
 type: application
-appVersion: "2.29.8"
+appVersion: "v1.0.0"
 dependencies:
 - name: common
   repository: oci://registry-1.docker.io/m8flow

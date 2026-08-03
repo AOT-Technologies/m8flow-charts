@@ -1,0 +1,233 @@
+name: Release Charts
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "charts/**"
+
+  workflow_dispatch:
+    inputs:
+      chart:
+        description: "Chart to release"
+        required: true
+        type: choice
+        options:
+          - all
+          - m8flow-backend
+          - m8flow-celery-flower
+          - m8flow-celery-worker
+          - m8flow-connector-proxy
+          - m8flow-frontend
+          - m8flow-iam
+          - m8flow-jira-mcp
+          - m8flow-mcp-server-service
+          - m8flow-minio
+          - m8flow-n8n
+          - m8flow-nats
+          - m8flow-nats-consumer
+          - m8flow-nats-ui
+          - m8flow-notification-worker
+          - m8flow-postgresql
+          - m8flow-redis
+
+permissions:
+  contents: write
+
+jobs:
+  # ---------------------------------------------------------------------------
+  # Job 1: Detect which charts changed (push trigger only)
+  # ---------------------------------------------------------------------------
+  detect-changes:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    outputs:
+      charts: ${{ steps.changed.outputs.charts }}
+      has_changes: ${{ steps.changed.outputs.has_changes }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      - name: Detect changed charts
+        id: changed
+        run: |
+          # Get list of changed files between previous and current commit
+          CHANGED_FILES=$(git diff --name-only HEAD~1 HEAD)
+
+          echo "Changed files:"
+          echo "$CHANGED_FILES"
+
+          # Extract unique chart directory names from changed paths
+          # Pattern: charts/<chart-name>/... -> extract <chart-name>
+          CHANGED_CHARTS=$(echo "$CHANGED_FILES" \
+            | grep '^charts/' \
+            | cut -d'/' -f2 \
+            | sort -u \
+            | grep -v '^common$' \
+            | grep -v '^\.' \
+            | jq -R -s -c 'split("\n") | map(select(length > 0))')
+
+          echo "Changed charts: $CHANGED_CHARTS"
+
+          # Check if there are any charts to release
+          if [ "$CHANGED_CHARTS" = "[]" ] || [ -z "$CHANGED_CHARTS" ]; then
+            echo "has_changes=false" >> "$GITHUB_OUTPUT"
+            echo "charts=[]" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_changes=true" >> "$GITHUB_OUTPUT"
+            echo "charts=$CHANGED_CHARTS" >> "$GITHUB_OUTPUT"
+          fi
+
+  # ---------------------------------------------------------------------------
+  # Job 2: Build chart list for manual dispatch
+  # ---------------------------------------------------------------------------
+  build-manual-matrix:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    outputs:
+      charts: ${{ steps.matrix.outputs.charts }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Build chart matrix
+        id: matrix
+        run: |
+          if [ "${{ inputs.chart }}" = "all" ]; then
+            # List all chart directories except 'common'
+            CHARTS=$(ls -d charts/*/ \
+              | xargs -I{} basename {} \
+              | grep -v '^common$' \
+              | jq -R -s -c 'split("\n") | map(select(length > 0))')
+          else
+            CHARTS=$(echo '["${{ inputs.chart }}"]')
+          fi
+
+          echo "Charts to release: $CHARTS"
+          echo "charts=$CHARTS" >> "$GITHUB_OUTPUT"
+
+  # ---------------------------------------------------------------------------
+  # Job 3: Package & Release (runs for each changed chart)
+  # ---------------------------------------------------------------------------
+  release:
+    needs: [detect-changes, build-manual-matrix]
+    # Run if either job produced a chart list (the other will be skipped)
+    if: |
+      always() && (
+        (needs.detect-changes.result == 'success' && needs.detect-changes.outputs.has_changes == 'true') ||
+        (needs.build-manual-matrix.result == 'success')
+      )
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        chart: ${{ fromJson(needs.detect-changes.outputs.charts || needs.build-manual-matrix.outputs.charts) }}
+      fail-fast: false
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Configure Git
+        run: |
+          git config user.name "$GITHUB_ACTOR"
+          git config user.email "$GITHUB_ACTOR@users.noreply.github.com"
+
+      - name: Install Helm
+        uses: azure/setup-helm@v4.2.0
+        with:
+          version: latest
+
+      - name: Add Helm repositories
+        run: |
+          # Add Bitnami repo (needed by m8flow-connector-proxy)
+          helm repo add bitnami https://charts.bitnami.com/bitnami
+          helm repo update
+
+      - name: Read chart version
+        id: chart-info
+        run: |
+          CHART_DIR="charts/${{ matrix.chart }}"
+          CHART_NAME=$(yq '.name' "$CHART_DIR/Chart.yaml")
+          CHART_VERSION=$(yq '.version' "$CHART_DIR/Chart.yaml")
+          APP_VERSION=$(yq '.appVersion' "$CHART_DIR/Chart.yaml")
+
+          echo "name=$CHART_NAME" >> "$GITHUB_OUTPUT"
+          echo "version=$CHART_VERSION" >> "$GITHUB_OUTPUT"
+          echo "app_version=$APP_VERSION" >> "$GITHUB_OUTPUT"
+          echo "tag=${CHART_NAME}-${CHART_VERSION}" >> "$GITHUB_OUTPUT"
+
+          echo "Chart: $CHART_NAME v$CHART_VERSION (appVersion: $APP_VERSION)"
+
+      - name: Check if release already exists
+        id: check-release
+        run: |
+          TAG="${{ steps.chart-info.outputs.tag }}"
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+            echo "⚠️  Release $TAG already exists, skipping."
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+            echo "✅ Release $TAG does not exist, proceeding."
+          fi
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Update Helm dependencies
+        if: steps.check-release.outputs.exists == 'false'
+        run: |
+          helm dependency update "charts/${{ matrix.chart }}"
+
+      - name: Package chart
+        if: steps.check-release.outputs.exists == 'false'
+        run: |
+          mkdir -p .release-packages
+          helm package "charts/${{ matrix.chart }}" --destination .release-packages
+
+      - name: Create GitHub Release
+        if: steps.check-release.outputs.exists == 'false'
+        run: |
+          TAG="${{ steps.chart-info.outputs.tag }}"
+          CHART_NAME="${{ steps.chart-info.outputs.name }}"
+          CHART_VERSION="${{ steps.chart-info.outputs.version }}"
+          APP_VERSION="${{ steps.chart-info.outputs.app_version }}"
+          PACKAGE_FILE=".release-packages/${CHART_NAME}-${CHART_VERSION}.tgz"
+
+          # Create the release with the .tgz as an asset
+          gh release create "$TAG" \
+            "$PACKAGE_FILE" \
+            --title "$CHART_NAME v$CHART_VERSION" \
+            --notes "## $CHART_NAME
+
+          **Chart Version:** \`$CHART_VERSION\`
+          **App Version:** \`$APP_VERSION\`
+
+          ### Install
+
+          \`\`\`bash
+          helm install $CHART_NAME $PACKAGE_FILE
+          \`\`\`
+
+          ### Upgrade
+
+          \`\`\`bash
+          helm upgrade $CHART_NAME $PACKAGE_FILE
+          \`\`\`
+          " \
+            --latest=false
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Summary
+        run: |
+          TAG="${{ steps.chart-info.outputs.tag }}"
+          if [ "${{ steps.check-release.outputs.exists }}" = "true" ]; then
+            echo "⏭️ **$TAG** — release already existed, skipped." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "✅ **$TAG** — released successfully!" >> "$GITHUB_STEP_SUMMARY"
+            echo "" >> "$GITHUB_STEP_SUMMARY"
+            echo "📦 [View Release](https://github.com/${{ github.repository }}/releases/tag/$TAG)" >> "$GITHUB_STEP_SUMMARY"
+          fi
