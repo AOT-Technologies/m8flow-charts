@@ -7,40 +7,14 @@ on:
     paths:
       - "charts/**"
 
-  workflow_dispatch:
-    inputs:
-      chart:
-        description: "Chart to release"
-        required: true
-        type: choice
-        options:
-          - all
-          - m8flow-backend
-          - m8flow-celery-flower
-          - m8flow-celery-worker
-          - m8flow-connector-proxy
-          - m8flow-frontend
-          - m8flow-iam
-          - m8flow-jira-mcp
-          - m8flow-mcp-server-service
-          - m8flow-minio
-          - m8flow-n8n
-          - m8flow-nats
-          - m8flow-nats-consumer
-          - m8flow-nats-ui
-          - m8flow-notification-worker
-          - m8flow-postgresql
-          - m8flow-redis
-
 permissions:
   contents: write
 
 jobs:
   # ---------------------------------------------------------------------------
-  # Job 1: Detect which charts changed (push trigger only)
+  # Job 1: Detect which charts changed
   # ---------------------------------------------------------------------------
   detect-changes:
-    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     outputs:
       charts: ${{ steps.changed.outputs.charts }}
@@ -82,48 +56,15 @@ jobs:
           fi
 
   # ---------------------------------------------------------------------------
-  # Job 2: Build chart list for manual dispatch
-  # ---------------------------------------------------------------------------
-  build-manual-matrix:
-    if: github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-latest
-    outputs:
-      charts: ${{ steps.matrix.outputs.charts }}
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Build chart matrix
-        id: matrix
-        run: |
-          if [ "${{ inputs.chart }}" = "all" ]; then
-            # List all chart directories except 'common'
-            CHARTS=$(ls -d charts/*/ \
-              | xargs -I{} basename {} \
-              | grep -v '^common$' \
-              | jq -R -s -c 'split("\n") | map(select(length > 0))')
-          else
-            CHARTS=$(echo '["${{ inputs.chart }}"]')
-          fi
-
-          echo "Charts to release: $CHARTS"
-          echo "charts=$CHARTS" >> "$GITHUB_OUTPUT"
-
-  # ---------------------------------------------------------------------------
-  # Job 3: Package & Release (runs for each changed chart)
+  # Job 2: Package & Release (runs for each changed chart)
   # ---------------------------------------------------------------------------
   release:
-    needs: [detect-changes, build-manual-matrix]
-    # Run if either job produced a chart list (the other will be skipped)
-    if: |
-      always() && (
-        (needs.detect-changes.result == 'success' && needs.detect-changes.outputs.has_changes == 'true') ||
-        (needs.build-manual-matrix.result == 'success')
-      )
+    needs: [detect-changes]
+    if: needs.detect-changes.outputs.has_changes == 'true'
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        chart: ${{ fromJson(needs.detect-changes.outputs.charts || needs.build-manual-matrix.outputs.charts) }}
+        chart: ${{ fromJson(needs.detect-changes.outputs.charts) }}
       fail-fast: false
     steps:
       - name: Checkout
@@ -140,12 +81,6 @@ jobs:
         uses: azure/setup-helm@v4.2.0
         with:
           version: latest
-
-      - name: Add Helm repositories
-        run: |
-          # Add Bitnami repo (needed by m8flow-connector-proxy)
-          helm repo add bitnami https://charts.bitnami.com/bitnami
-          helm repo update
 
       - name: Read chart version
         id: chart-info

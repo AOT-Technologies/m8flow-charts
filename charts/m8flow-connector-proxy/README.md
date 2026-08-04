@@ -10,7 +10,7 @@ This chart bootstraps a `m8flow-connector-proxy` deployment on a [Kubernetes](ht
 
 - Kubernetes 1.25+
 - Helm 3.0+
-- `bitnami/common` library chart build (`helm dependency update charts/m8flow-connector-proxy`)
+- `common` library chart (`helm dependency update charts/m8flow-connector-proxy`)
 - Shared EFS persistent volume applied (`k8s/efs-shared-volumes.yaml`)
 
 ## Installing the Chart
