@@ -71,12 +71,443 @@ The `mcInitJob` Helm hook automatically runs on installation to initialize the r
 
 | Parameter | Description | Default Value |
 |---|---|---|
-| `replicaCount` | Number of replicas | `1` |
-| `image.registry` | Docker registry | `docker.io` |
-| `image.repository` | Image repository | `minio/minio` |
-| `image.tag` | Image tag | `RELEASE.2025-02-18T16-25-55Z` |
-| `auth.AdminUsername` | MinIO root admin username | `""` (Required) |
-| `auth.AdminPassword` | MinIO root admin password | `""` (Required) |
-| `service.ports.api` | S3 API port | `9000` |
-| `service.ports.console` | Web Console port | `9001` |
-| `mcInitJob.enabled` | Enable bucket creation hook job | `true` |
+| `replicaCount` | Configuration parameter for `replicaCount` | `1` |
+| `image.registry` | Configuration parameter for `image.registry` | `docker.io` |
+| `image.repository` | Configuration parameter for `image.repository` | `minio/minio` |
+| `image.pullPolicy` | Configuration parameter for `image.pullPolicy` | `Always` |
+| `image.tag` | Overrides the image tag whose default is the chart appVersion. | `RELEASE.2025-01-20T14-49-07Z` |
+| `image.pullSecrets` | Optionally specify an array of imagePullSecrets (secrets must be manually created in the namespace) | `[]` |
+| `auth.AdminUsername` | Admin User Authentication | `""` |
+| `auth.AdminPassword` | Admin User Authentication | `""` |
+| `nameOverride` | String to partially override common.names.fullname | `""` |
+| `fullnameOverride` | String to fully override common.names.fullname | `""` |
+| `commonLabels` | Labels to add to all deployed objects | `{}` |
+| `commonAnnotations` | Annotations to add to all deployed objects | `{}` |
+| `tolerations` | Tolerations for pod assignment | `[]` |
+| `nodeSelector` | Node labels for pod assignment | `{}` |
+| `affinity` | Affinity for pod assignment | `{}` |
+| `priorityClassName` | Pod priority | `""` |
+| `schedulerName` | Name of the k8s scheduler (other than default) | `""` |
+| `terminationGracePeriodSeconds` | In seconds, time the given to the m8flow-minio pod needs to terminate gracefully | `""` |
+| `topologySpreadConstraints` | Topology Spread Constraints for pod assignment | `[]` |
+| `diagnosticMode.enabled` | Enable diagnostic mode (all probes will be disabled and the command will be overridden) | `false` |
+| `diagnosticMode.command` | Command to override all containers in the deployment | `[sleep]` |
+| `diagnosticMode.args` | Args to override all containers in the deployment | `[infinity]` |
+| `hostAliases` | Configuration parameter for `hostAliases` | `[]` |
+| `serviceAccount.create` | Specifies whether a service account should be created | `true` |
+| `serviceAccount.annotations` | Annotations to add to the service account | `{}` |
+| `serviceAccount.name` | The name of the service account to use. If not set and create is true, a name is generated using the fullname template | `""` |
+| `serviceAccount.automountServiceAccountToken` | Configuration parameter for `serviceAccount.automountServiceAccountToken` | `false` |
+| `podAnnotations` | Pod annotations | `{}` |
+| `podLabels` | Extra labels for m8flow-minio pods | `{}` |
+| `podAffinityPreset` | Pod affinity preset. Ignored if `affinity` is set. Allowed values: `soft` or `hard` | `""` |
+| `podAntiAffinityPreset` | Pod anti-affinity preset. Ignored if `affinity` is set. Allowed values: `soft` or `hard` | `soft` |
+| `nodeAffinityPreset.type` | Node affinity preset type. Ignored if `affinity` is set. Allowed values: `soft` or `hard` | `""` |
+| `nodeAffinityPreset.key` | Node label key to match. Ignored if `affinity` is set. | `""` |
+| `nodeAffinityPreset.values` | Node label values to match. Ignored if `affinity` is set. | `[]` |
+| `podSecurityContext.enabled` | Enabled m8flow-minio pods' Security Context Enabled m8flow-minio pods' Security Context Enabled m8flow-minio pods' Security Context Enabled m8flow-minio pods' Security Context Enabled m8flow-minio pods' Security Context Enabled m8flow-minio pods' Security Context Enabled m8flow-minio pods' Security Context | `false` |
+| `podSecurityContext.fsGroupChangePolicy` | Set filesystem group change policy Set filesystem group change policy Set filesystem group change policy Set filesystem group change policy Set filesystem group change policy Set filesystem group change policy Set filesystem group change policy | `Always` |
+| `podSecurityContext.sysctls` | Set kernel settings using the sysctl interface Set kernel settings using the sysctl interface Set kernel settings using the sysctl interface Set kernel settings using the sysctl interface Set kernel settings using the sysctl interface Set kernel settings using the sysctl interface Set kernel settings using the sysctl interface | `[]` |
+| `podSecurityContext.supplementalGroups` | Set filesystem extra groups Set filesystem extra groups Set filesystem extra groups Set filesystem extra groups Set filesystem extra groups Set filesystem extra groups Set filesystem extra groups | `[]` |
+| `podSecurityContext.fsGroup` | Set m8flow-minio pod's Security Context fsGroup Set m8flow-minio pod's Security Context fsGroup Set m8flow-minio pod's Security Context fsGroup Set m8flow-minio pod's Security Context fsGroup Set m8flow-minio pod's Security Context fsGroup Set m8flow-minio pod's Security Context fsGroup Set m8flow-minio pod's Security Context fsGroup | `1001` |
+| `containerSecurityContext.enabled` | Enabled containers' Security Context Enabled containers' Security Context Enabled containers' Security Context Enabled containers' Security Context Enabled containers' Security Context Enabled containers' Security Context Enabled containers' Security Context | `false` |
+| `containerSecurityContext.seLinuxOptions` | [object,nullable] Set SELinux options in container [object,nullable] Set SELinux options in container [object,nullable] Set SELinux options in container [object,nullable] Set SELinux options in container [object,nullable] Set SELinux options in container [object,nullable] Set SELinux options in container [object,nullable] Set SELinux options in container | `{}` |
+| `containerSecurityContext.runAsUser` | Set containers' Security Context runAsUser Set containers' Security Context runAsUser Set containers' Security Context runAsUser Set containers' Security Context runAsUser Set containers' Security Context runAsUser Set containers' Security Context runAsUser Set containers' Security Context runAsUser | `1001` |
+| `containerSecurityContext.runAsGroup` | Set containers' Security Context runAsGroup Set containers' Security Context runAsGroup Set containers' Security Context runAsGroup Set containers' Security Context runAsGroup Set containers' Security Context runAsGroup Set containers' Security Context runAsGroup Set containers' Security Context runAsGroup | `1001` |
+| `containerSecurityContext.runAsNonRoot` | Set container's Security Context runAsNonRoot Set container's Security Context runAsNonRoot Set container's Security Context runAsNonRoot Set container's Security Context runAsNonRoot Set container's Security Context runAsNonRoot Set container's Security Context runAsNonRoot Set container's Security Context runAsNonRoot | `false` |
+| `containerSecurityContext.privileged` | Set container's Security Context privileged Set container's Security Context privileged Set container's Security Context privileged Set container's Security Context privileged Set container's Security Context privileged Set container's Security Context privileged Set container's Security Context privileged | `false` |
+| `containerSecurityContext.readOnlyRootFilesystem` | Set container's Security Context readOnlyRootFilesystem Set container's Security Context readOnlyRootFilesystem Set container's Security Context readOnlyRootFilesystem Set container's Security Context readOnlyRootFilesystem Set container's Security Context readOnlyRootFilesystem Set container's Security Context readOnlyRootFilesystem Set container's Security Context readOnlyRootFilesystem | `false` |
+| `containerSecurityContext.allowPrivilegeEscalation` | Set container's Security Context allowPrivilegeEscalation Set container's Security Context allowPrivilegeEscalation Set container's Security Context allowPrivilegeEscalation Set container's Security Context allowPrivilegeEscalation Set container's Security Context allowPrivilegeEscalation Set container's Security Context allowPrivilegeEscalation Set container's Security Context allowPrivilegeEscalation | `false` |
+| `containerSecurityContext.capabilities.drop` | List of capabilities to be dropped List of capabilities to be dropped List of capabilities to be dropped List of capabilities to be dropped List of capabilities to be dropped List of capabilities to be dropped List of capabilities to be dropped | `[ALL]` |
+| `containerSecurityContext.seccompProfile.type` | Set container's Security Context seccomp profile Set container's Security Context seccomp profile Set container's Security Context seccomp profile Set container's Security Context seccomp profile Set container's Security Context seccomp profile Set container's Security Context seccomp profile Set container's Security Context seccomp profile | `RuntimeDefault` |
+| `command` | Override default container command (useful when using custom images) Override default container command (useful when using custom images) Override default container command (useful when using custom images) Override default container command (useful when using custom images) Override default container command (useful when using custom images) Override default container command (useful when using custom images) Override default container command (useful when using custom images) | `[minio]` |
+| `args` | Override default container args (useful when using custom images) Override default container args (useful when using custom images) Override default container args (useful when using custom images) Override default container args (useful when using custom images) Override default container args (useful when using custom images) Override default container args (useful when using custom images) Override default container args (useful when using custom images) | `[server, /data, '--console-address=:9001']` |
+| `lifecycleHooks` | For the m8flow-minio container(s) to automate configuration before or after startup for the m8flow-minio container(s) to automate configuration before or after startup for the m8flow-minio container(s) to automate configuration before or after startup for the m8flow-minio container(s) to automate configuration before or after startup for the m8flow-minio container(s) to automate configuration before or after startup for the m8flow-minio container(s) to automate configuration before or after startup for the m8flow-minio container(s) to automate configuration before or after startup | `{}` |
+| `automountServiceAccountToken` | Mount Service Account token in pod | `true` |
+| `extraEnvVars` | Extra environment variables to be set on formsflow api container | `[]` |
+| `extraEnvVarsCM` | Name of existing ConfigMap containing extra env vars | `""` |
+| `extraVolumes` | Array to add extra volumes (evaluated as a template) | `{}` |
+| `extraVolumeMounts` | Array to add extra mounts (normally used with extraVolumes, evaluated as a template) | `{}` |
+| `sidecars` | Sidecars configuration | `{}` |
+| `ExtraContainer` | Configuration parameter for `ExtraContainer` | `{}` |
+| `existingSecret` | Configuration parameter for `existingSecret` | `""` |
+| `updateStrategy.type` | Set up update strategy for m8flow-minio installation. | `RollingUpdate` |
+| `ingress.enabled` | Enable ingress record generation for m8flow-minio | `false` |
+| `ingress.ingressClassName` | IngressClass that will be be used to implement the Ingress (Kubernetes 1.18+) | `""` |
+| `ingress.pathType` | Ingress path type | `ImplementationSpecific` |
+| `ingress.apiVersion` | Force Ingress API version (automatically detected if not set) | `""` |
+| `ingress.controller` | The ingress controller type. Currently supports `default` and `gce` | `default` |
+| `ingress.hostname` | Default host for the ingress record (evaluated as template) | `m8flow-minio.local` |
+| `ingress.path` | [string] Default path for the ingress record (evaluated as template) | `/` |
+| `ingress.servicePort` | Backend service port to use | `9000` |
+| `ingress.annotations` | [object] Additional annotations for the Ingress resource. To enable certificate autogeneration, place here your cert-manager annotations. | `{}` |
+| `ingress.labels` | Additional labels for the Ingress resource. | `{}` |
+| `ingress.tls` | Enable TLS configuration for the host defined at `ingress.hostname` parameter | `false` |
+| `ingress.selfSigned` | Create a TLS secret for this ingress record using self-signed certificates generated by Helm | `false` |
+| `ingress.extraHosts` | An array with additional hostname(s) to be covered with the ingress record | `[]` |
+| `ingress.extraPaths` | Any additional arbitrary paths that may need to be added to the ingress under the main host. | `[]` |
+| `ingress.extraTls` | The tls configuration for additional hostnames to be covered with this ingress record. | `[]` |
+| `ingress.secrets` | If you're providing your own certificates, please use this to add the certificates as secrets | `[]` |
+| `ingress.extraRules` | Additional rules to be covered with this ingress record | `[]` |
+| `pdb.create` | If true, create a pod disruption budget for pods. | `true` |
+| `pdb.minAvailable` | Minimum number / percentage of pods that should remain scheduled | `""` |
+| `pdb.maxUnavailable` | Maximum number / percentage of pods that may be made unavailable | `""` |
+| `resourcesPreset` | Set container resources according to one common preset (allowed values: none, nano, micro, small, medium, large, xlarge, 2xlarge). This is ignored if resources is set (resources is recommended for production). Set container resources according to one common preset (allowed values: none, nano, micro, small, medium, large, xlarge, 2xlarge). This is ignored if resources is set (resources is recommended for production). Set container resources according to one common preset (allowed values: none, nano, micro, small, medium, large, xlarge, 2xlarge). This is ignored if resources is set (resources is recommended for production). Set container resources according to one common preset (allowed values: none, nano, micro, small, medium, large, xlarge, 2xlarge). This is ignored if resources is set (resources is recommended for production). Set container resources according to one common preset (allowed values: none, nano, micro, small, medium, large, xlarge, 2xlarge). This is ignored if resources is set (resources is recommended for production). Set container resources according to one common preset (allowed values: none, nano, micro, small, medium, large, xlarge, 2xlarge). This is ignored if resources is set (resources is recommended for production). Set container resources according to one common preset (allowed values: none, nano, micro, small, medium, large, xlarge, 2xlarge). This is ignored if resources is set (resources is recommended for production). | `small` |
+| `resources.limits.cpu` | Set container requests and limits for different resources like CPU or memory (essential for production workloads) Set container requests and limits for different resources like CPU or memory (essential for production workloads) Set container requests and limits for different resources like CPU or memory (essential for production workloads) Set container requests and limits for different resources like CPU or memory (essential for production workloads) Set container requests and limits for different resources like CPU or memory (essential for production workloads) Set container requests and limits for different resources like CPU or memory (essential for production workloads) Set container requests and limits for different resources like CPU or memory (essential for production workloads) | `300m` |
+| `resources.limits.memory` | Set container requests and limits for different resources like CPU or memory (essential for production workloads) Set container requests and limits for different resources like CPU or memory (essential for production workloads) Set container requests and limits for different resources like CPU or memory (essential for production workloads) Set container requests and limits for different resources like CPU or memory (essential for production workloads) Set container requests and limits for different resources like CPU or memory (essential for production workloads) Set container requests and limits for different resources like CPU or memory (essential for production workloads) Set container requests and limits for different resources like CPU or memory (essential for production workloads) | `1Gi` |
+| `resources.requests.cpu` | Set container requests and limits for different resources like CPU or memory (essential for production workloads) Set container requests and limits for different resources like CPU or memory (essential for production workloads) Set container requests and limits for different resources like CPU or memory (essential for production workloads) Set container requests and limits for different resources like CPU or memory (essential for production workloads) Set container requests and limits for different resources like CPU or memory (essential for production workloads) Set container requests and limits for different resources like CPU or memory (essential for production workloads) Set container requests and limits for different resources like CPU or memory (essential for production workloads) | `200m` |
+| `resources.requests.memory` | Set container requests and limits for different resources like CPU or memory (essential for production workloads) Set container requests and limits for different resources like CPU or memory (essential for production workloads) Set container requests and limits for different resources like CPU or memory (essential for production workloads) Set container requests and limits for different resources like CPU or memory (essential for production workloads) Set container requests and limits for different resources like CPU or memory (essential for production workloads) Set container requests and limits for different resources like CPU or memory (essential for production workloads) Set container requests and limits for different resources like CPU or memory (essential for production workloads) | `512Mi` |
+| `customStartupProbe` | Custom startup probe for the Web component Custom startup probe for the Web component | `{}` |
+| `customLivenessProbe` | Custom liveness probe for the Web component | `{}` |
+| `customReadinessProbe` | Custom readiness probe for the Web component | `{}` |
+| `service.type` | Kubernetes service type (`ClusterIP`, `NodePort`, or `LoadBalancer`) | `ClusterIP` |
+| `service.ports` | [array] m8flow-minio service ports (evaluated as a template) | `[{name: http, port: 9000, protocol: TCP, targetPort: 9000}, {name: minio, port: 9001,     protocol: TCP, targetPort: 9001}]` |
+| `service.loadBalancerIP` | LoadBalancerIP if service type is `LoadBalancer` | `""` |
+| `service.loadBalancerSourceRanges` | Addresses that are allowed when service is LoadBalancer | `[]` |
+| `service.externalTrafficPolicy` | External traffic policy, configure to Local to preserve client source IP when using an external loadBalancer | `""` |
+| `service.clusterIP` | Static clusterIP or None for headless services | `""` |
+| `service.annotations` | Annotations for m8flow-minio service | `{}` |
+| `service.sessionAffinity` | Session Affinity for Kubernetes service, can be "None" or "ClientIP" | `None` |
+| `service.sessionAffinityConfig` | Additional settings for the sessionAffinity | `{}` |
+| `service.headless.annotations` | Annotations for the headless service. | `{}` |
+| `configuration` | Configuration parameter for `configuration` | `[]` |
+| `maxSizePayload` | Configuration parameter for `maxSizePayload` | `50M` |
+| `containerPorts.http` | Configuration parameter for `containerPorts.http` | `9000` |
+| `containerPorts.minio` | Configuration parameter for `containerPorts.minio` | `9001` |
+| `autoscaling.enabled` | Enable autoscaling for m8flow-minio | `false` |
+| `autoscaling.minReplicas` | Minimum number of m8flow-minio replicas | `1` |
+| `autoscaling.maxReplicas` | Maximum number of m8flow-minio replicas | `11` |
+| `autoscaling.targetCPU` | Target CPU utilization percentage | `""` |
+| `autoscaling.targetMemory` | Target Memory utilization percentage | `""` |
+| `autoscaling.behavior.scaleUp.stabilizationWindowSeconds` | The number of seconds for which past recommendations should be considered while scaling up | `120` |
+| `autoscaling.behavior.scaleUp.selectPolicy` | The priority of policies that the autoscaler will apply when scaling up | `Max` |
+| `autoscaling.behavior.scaleUp.policies` | [array] HPA scaling policies when scaling up | `[]` |
+| `autoscaling.behavior.scaleDown.stabilizationWindowSeconds` | The number of seconds for which past recommendations should be considered while scaling down | `300` |
+| `autoscaling.behavior.scaleDown.selectPolicy` | The priority of policies that the autoscaler will apply when scaling down | `Max` |
+| `autoscaling.behavior.scaleDown.policies` | [array] HPA scaling policies when scaling down | `[{periodSeconds: 300, type: Pods, value: 1}]` |
+| `persistence.enabled` | Enable persistence on Redis&reg; Enable persistence on Redis&reg; Enable persistence on Redis&reg; Enable persistence on Redis&reg; Enable persistence on Redis&reg; Enable persistence on Redis&reg; Enable persistence on Redis&reg; Enable persistence on Redis&reg; | `true` |
+| `persistence.existingClaim` | Existing PVC (optional) | `""` |
+| `persistence.subPath` | The subdirectory of the volume to mount to, useful in dev environments and one PV for multiple services The subdirectory of the volume to mount to, useful in dev environments and one PV for multiple services The subdirectory of the volume to mount to, useful in dev environments and one PV for multiple services The subdirectory of the volume to mount to, useful in dev environments and one PV for multiple services The subdirectory of the volume to mount to, useful in dev environments and one PV for multiple services The subdirectory of the volume to mount to, useful in dev environments and one PV for multiple services The subdirectory of the volume to mount to, useful in dev environments and one PV for multiple services The subdirectory of the volume to mount to, useful in dev environments and one PV for multiple services | `""` |
+| `persistence.storageClass` | Storage class of backing PVC Storage class of backing PVC Storage class of backing PVC Storage class of backing PVC Storage class of backing PVC Storage class of backing PVC Storage class of backing PVC Storage class of backing PVC | `""` |
+| `persistence.annotations` | Persistent Volume Claim annotations Persistent Volume Claim annotations Persistent Volume Claim annotations Persistent Volume Claim annotations Persistent Volume Claim annotations Persistent Volume Claim annotations Persistent Volume Claim annotations Persistent Volume Claim annotations | `{}` |
+| `persistence.labels` | Persistent Volume Claim labels Persistent Volume Claim labels Persistent Volume Claim labels Persistent Volume Claim labels Persistent Volume Claim labels Persistent Volume Claim labels Persistent Volume Claim labels Persistent Volume Claim labels | `{}` |
+| `persistence.accessModes` | Persistent Volume Access Modes Persistent Volume Access Modes Persistent Volume Access Modes Persistent Volume Access Modes Persistent Volume Access Modes Persistent Volume Access Modes Persistent Volume Access Modes Persistent Volume Access Modes | `[ReadWriteOnce]` |
+| `persistence.size` | Size of data volume Size of data volume Size of data volume Size of data volume Size of data volume Size of data volume Size of data volume Size of data volume | `2Gi` |
+| `persistence.selector` | Https://kubernetes.io/docs/concepts/storage/persistent-volumes/#selector | `{}` |
+| `mcInitJob.enabled` | Configuration parameter for `mcInitJob.enabled` | `true` |
+| `mcInitJob.replicaCount` | Configuration parameter for `mcInitJob.replicaCount` | `1` |
+| `mcInitJob.image.registry` | Configuration parameter for `mcInitJob.image.registry` | `docker.io` |
+| `mcInitJob.image.repository` | Configuration parameter for `mcInitJob.image.repository` | `minio/mc` |
+| `mcInitJob.image.pullPolicy` | Configuration parameter for `mcInitJob.image.pullPolicy` | `Always` |
+| `mcInitJob.image.tag` | Overrides the image tag whose default is the chart appVersion. | `RELEASE.2025-02-21T16-00-46Z` |
+| `mcInitJob.image.pullSecrets` | Optionally specify an array of imagePullSecrets (secrets must be manually created in the namespace) | `[]` |
+| `mcInitJob.command` | Command overrides (if needed) | `[]` |
+| `mcInitJob.args` | Args overrides (if needed) | `[]` |
+| `mcInitJob.lifecycleHooks` | Configuration parameter for `mcInitJob.lifecycleHooks` | `{}` |
+| `mcInitJob.backoffLimit` | Backoff limit for the job (number of retries before failure) | `4` |
+| `mcInitJob.podLabels` | Pod labels for the init job | `{}` |
+| `mcInitJob.podAnnotations` | Pod annotations for the init job | `{}` |
+| `mcInitJob.imagePullSecrets` | Image pull secrets | `[]` |
+| `mcInitJob.automountServiceAccountToken` | Automount ServiceAccount token | `false` |
+| `mcInitJob.hostAliases` | Host aliases | `[]` |
+| `mcInitJob.initContainers` | Init containers | `[]` |
+| `mcInitJob.extraEnvVars` | Extra environment variables | `[]` |
+| `mcInitJob.extraEnvVarsCM` | ConfigMap for extra env vars | `""` |
+| `mcInitJob.extraEnvVarsSecret` | Secret for extra env vars | `""` |
+| `mcInitJob.podSecurityContext.enabled` | K8s Security Context for m8flow-minio pods Configure Pods Security Context | `false` |
+| `mcInitJob.podSecurityContext.fsGroupChangePolicy` | K8s Security Context for m8flow-minio pods Configure Pods Security Context | `Always` |
+| `mcInitJob.podSecurityContext.sysctls` | K8s Security Context for m8flow-minio pods Configure Pods Security Context | `[]` |
+| `mcInitJob.podSecurityContext.supplementalGroups` | K8s Security Context for m8flow-minio pods Configure Pods Security Context | `[]` |
+| `mcInitJob.podSecurityContext.fsGroup` | K8s Security Context for m8flow-minio pods Configure Pods Security Context | `1001` |
+| `mcInitJob.containerSecurityContext.enabled` | Configure Container Security Context | `false` |
+| `mcInitJob.containerSecurityContext.seLinuxOptions` | Configure Container Security Context | `{}` |
+| `mcInitJob.containerSecurityContext.runAsUser` | Configure Container Security Context | `1001` |
+| `mcInitJob.containerSecurityContext.runAsGroup` | Configure Container Security Context | `1001` |
+| `mcInitJob.containerSecurityContext.runAsNonRoot` | Configure Container Security Context | `false` |
+| `mcInitJob.containerSecurityContext.privileged` | Configure Container Security Context | `false` |
+| `mcInitJob.containerSecurityContext.readOnlyRootFilesystem` | Configure Container Security Context | `false` |
+| `mcInitJob.containerSecurityContext.allowPrivilegeEscalation` | Configure Container Security Context | `false` |
+| `mcInitJob.containerSecurityContext.capabilities.drop` | Configure Container Security Context | `[ALL]` |
+| `mcInitJob.containerSecurityContext.seccompProfile.type` | Configure Container Security Context | `RuntimeDefault` |
+| `mcInitJob.containerSecurityContext.customLivenessProbe` | Custom probes | `{}` |
+| `mcInitJob.containerSecurityContext.customReadinessProbe` | Configure Container Security Context | `{}` |
+| `mcInitJob.containerSecurityContext.customStartupProbe` | Configure Container Security Context | `{}` |
+| `mcInitJob.resourcesPreset` | M8flow-minio containers' resource requests and limits | `small` |
+| `mcInitJob.resources` | Configuration parameter for `mcInitJob.resources` | `{}` |
+| `mcInitJob.extraVolumeMounts` | Additional volume mounts | `[]` |
+| `mcInitJob.extraVolumes` | Additional volumes | `[]` |
+| `processModelsSync.enabled` | Configuration parameter for `processModelsSync.enabled` | `true` |
+| `processModelsSync.replicaCount` | Configuration parameter for `processModelsSync.replicaCount` | `1` |
+| `processModelsSync.image.registry` | Configuration parameter for `processModelsSync.image.registry` | `docker.io` |
+| `processModelsSync.image.repository` | Configuration parameter for `processModelsSync.image.repository` | `rclone/rclone` |
+| `processModelsSync.image.pullPolicy` | Configuration parameter for `processModelsSync.image.pullPolicy` | `Always` |
+| `processModelsSync.image.tag` | Overrides the image tag whose default is the chart appVersion. | `1.66.0` |
+| `processModelsSync.image.pullSecrets` | Optionally specify an array of imagePullSecrets (secrets must be manually created in the namespace) | `[]` |
+| `processModelsSync.command` | Command overrides (if needed) | `[]` |
+| `processModelsSync.args` | Args overrides (if needed) | `[]` |
+| `processModelsSync.lifecycleHooks` | Configuration parameter for `processModelsSync.lifecycleHooks` | `{}` |
+| `processModelsSync.backoffLimit` | Backoff limit for the job (number of retries before failure) | `4` |
+| `processModelsSync.podLabels` | Pod labels for the init job | `{}` |
+| `processModelsSync.podAnnotations` | Pod annotations for the init job | `{}` |
+| `processModelsSync.imagePullSecrets` | Image pull secrets | `[]` |
+| `processModelsSync.automountServiceAccountToken` | Automount ServiceAccount token | `false` |
+| `processModelsSync.hostAliases` | Host aliases | `[]` |
+| `processModelsSync.initContainers` | Init containers | `[]` |
+| `processModelsSync.extraEnvVars` | Extra environment variables | `[]` |
+| `processModelsSync.extraEnvVarsCM` | ConfigMap for extra env vars | `""` |
+| `processModelsSync.extraEnvVarsSecret` | Secret for extra env vars | `""` |
+| `processModelsSync.podSecurityContext.enabled` | K8s Security Context for m8flow-minio pods Configure Pods Security Context | `false` |
+| `processModelsSync.podSecurityContext.fsGroupChangePolicy` | K8s Security Context for m8flow-minio pods Configure Pods Security Context | `Always` |
+| `processModelsSync.podSecurityContext.sysctls` | K8s Security Context for m8flow-minio pods Configure Pods Security Context | `[]` |
+| `processModelsSync.podSecurityContext.supplementalGroups` | K8s Security Context for m8flow-minio pods Configure Pods Security Context | `[]` |
+| `processModelsSync.podSecurityContext.fsGroup` | K8s Security Context for m8flow-minio pods Configure Pods Security Context | `1001` |
+| `processModelsSync.containerSecurityContext.enabled` | Configure Container Security Context | `false` |
+| `processModelsSync.containerSecurityContext.seLinuxOptions` | Configure Container Security Context | `{}` |
+| `processModelsSync.containerSecurityContext.runAsUser` | Configure Container Security Context | `1001` |
+| `processModelsSync.containerSecurityContext.runAsGroup` | Configure Container Security Context | `1001` |
+| `processModelsSync.containerSecurityContext.runAsNonRoot` | Configure Container Security Context | `false` |
+| `processModelsSync.containerSecurityContext.privileged` | Configure Container Security Context | `false` |
+| `processModelsSync.containerSecurityContext.readOnlyRootFilesystem` | Configure Container Security Context | `false` |
+| `processModelsSync.containerSecurityContext.allowPrivilegeEscalation` | Configure Container Security Context | `false` |
+| `processModelsSync.containerSecurityContext.capabilities.drop` | Configure Container Security Context | `[ALL]` |
+| `processModelsSync.containerSecurityContext.seccompProfile.type` | Configure Container Security Context | `RuntimeDefault` |
+| `processModelsSync.containerSecurityContext.customLivenessProbe` | Custom probes | `{}` |
+| `processModelsSync.containerSecurityContext.customReadinessProbe` | Configure Container Security Context | `{}` |
+| `processModelsSync.containerSecurityContext.customStartupProbe` | Configure Container Security Context | `{}` |
+| `processModelsSync.resourcesPreset` | M8flow-minio containers' resource requests and limits | `small` |
+| `processModelsSync.resources` | Configuration parameter for `processModelsSync.resources` | `{}` |
+| `processModelsSync.extraVolumeMounts` | Additional volume mounts | `[]` |
+| `processModelsSync.extraVolumes` | Additional volumes | `[]` |
+| `processModelsSync.persistence.enabled` | If enabled, nodes are using Persistent Volume Claims If disabled, an emptyDir volume is used. This is not recommended. | `true` |
+| `processModelsSync.persistence.existingClaim` | Existing PVC (optional) | `""` |
+| `processModelsSync.persistence.subPath` | Configuration parameter for `processModelsSync.persistence.subPath` | `""` |
+| `processModelsSync.persistence.storageClass` | If defined, storageClassName: <storageClass> If set to "-", storageClassName: "", which disables dynamic provisioning If undefined (the default) or set to null, no storageClassName spec is set, choosing the default provisioner.  (gp2 on AWS, standard on GKE, AWS & OpenStack) | `""` |
+| `processModelsSync.persistence.annotations` | Configuration parameter for `processModelsSync.persistence.annotations` | `{}` |
+| `processModelsSync.persistence.labels` | Configuration parameter for `processModelsSync.persistence.labels` | `{}` |
+| `processModelsSync.persistence.accessModes` | Configuration parameter for `processModelsSync.persistence.accessModes` | `[ReadWriteOnce]` |
+| `processModelsSync.persistence.size` | Configuration parameter for `processModelsSync.persistence.size` | `2Gi` |
+| `processModelsSync.persistence.selector` | Https://kubernetes.io/docs/concepts/storage/persistent-volumes/#selector | `{}` |
+| `templateSync.enabled` | Configuration parameter for `templateSync.enabled` | `true` |
+| `templateSync.replicaCount` | Configuration parameter for `templateSync.replicaCount` | `1` |
+| `templateSync.image.registry` | Configuration parameter for `templateSync.image.registry` | `docker.io` |
+| `templateSync.image.repository` | Configuration parameter for `templateSync.image.repository` | `rclone/rclone` |
+| `templateSync.image.pullPolicy` | Configuration parameter for `templateSync.image.pullPolicy` | `Always` |
+| `templateSync.image.tag` | Overrides the image tag whose default is the chart appVersion. | `1.66.0` |
+| `templateSync.image.pullSecrets` | Optionally specify an array of imagePullSecrets (secrets must be manually created in the namespace) | `[]` |
+| `templateSync.command` | Command overrides (if needed) | `[]` |
+| `templateSync.args` | Args overrides (if needed) | `[]` |
+| `templateSync.lifecycleHooks` | Configuration parameter for `templateSync.lifecycleHooks` | `{}` |
+| `templateSync.backoffLimit` | Backoff limit for the job (number of retries before failure) | `4` |
+| `templateSync.podLabels` | Pod labels for the init job | `{}` |
+| `templateSync.podAnnotations` | Pod annotations for the init job | `{}` |
+| `templateSync.imagePullSecrets` | Image pull secrets | `[]` |
+| `templateSync.automountServiceAccountToken` | Automount ServiceAccount token | `false` |
+| `templateSync.hostAliases` | Host aliases | `[]` |
+| `templateSync.initContainers` | Init containers | `[]` |
+| `templateSync.extraEnvVars` | Extra environment variables | `[]` |
+| `templateSync.extraEnvVarsCM` | ConfigMap for extra env vars | `""` |
+| `templateSync.extraEnvVarsSecret` | Secret for extra env vars | `""` |
+| `templateSync.podSecurityContext.enabled` | K8s Security Context for m8flow-minio pods Configure Pods Security Context | `false` |
+| `templateSync.podSecurityContext.fsGroupChangePolicy` | K8s Security Context for m8flow-minio pods Configure Pods Security Context | `Always` |
+| `templateSync.podSecurityContext.sysctls` | K8s Security Context for m8flow-minio pods Configure Pods Security Context | `[]` |
+| `templateSync.podSecurityContext.supplementalGroups` | K8s Security Context for m8flow-minio pods Configure Pods Security Context | `[]` |
+| `templateSync.podSecurityContext.fsGroup` | K8s Security Context for m8flow-minio pods Configure Pods Security Context | `1001` |
+| `templateSync.containerSecurityContext.enabled` | Configure Container Security Context | `false` |
+| `templateSync.containerSecurityContext.seLinuxOptions` | Configure Container Security Context | `{}` |
+| `templateSync.containerSecurityContext.runAsUser` | Configure Container Security Context | `1001` |
+| `templateSync.containerSecurityContext.runAsGroup` | Configure Container Security Context | `1001` |
+| `templateSync.containerSecurityContext.runAsNonRoot` | Configure Container Security Context | `false` |
+| `templateSync.containerSecurityContext.privileged` | Configure Container Security Context | `false` |
+| `templateSync.containerSecurityContext.readOnlyRootFilesystem` | Configure Container Security Context | `false` |
+| `templateSync.containerSecurityContext.allowPrivilegeEscalation` | Configure Container Security Context | `false` |
+| `templateSync.containerSecurityContext.capabilities.drop` | Configure Container Security Context | `[ALL]` |
+| `templateSync.containerSecurityContext.seccompProfile.type` | Configure Container Security Context | `RuntimeDefault` |
+| `templateSync.containerSecurityContext.customLivenessProbe` | Custom probes | `{}` |
+| `templateSync.containerSecurityContext.customReadinessProbe` | Configure Container Security Context | `{}` |
+| `templateSync.containerSecurityContext.customStartupProbe` | Configure Container Security Context | `{}` |
+| `templateSync.resourcesPreset` | M8flow-minio containers' resource requests and limits | `small` |
+| `templateSync.resources` | Configuration parameter for `templateSync.resources` | `{}` |
+| `templateSync.extraVolumeMounts` | Additional volume mounts | `[]` |
+| `templateSync.extraVolumes` | Additional volumes | `[]` |
+| `templateSync.persistence.enabled` | If enabled, nodes are using Persistent Volume Claims If disabled, an emptyDir volume is used. This is not recommended. | `true` |
+| `templateSync.persistence.existingClaim` | Existing PVC (optional) | `""` |
+| `templateSync.persistence.subPath` | Configuration parameter for `templateSync.persistence.subPath` | `""` |
+| `templateSync.persistence.storageClass` | If defined, storageClassName: <storageClass> If set to "-", storageClassName: "", which disables dynamic provisioning If undefined (the default) or set to null, no storageClassName spec is set, choosing the default provisioner.  (gp2 on AWS, standard on GKE, AWS & OpenStack) | `""` |
+| `templateSync.persistence.annotations` | Configuration parameter for `templateSync.persistence.annotations` | `{}` |
+| `templateSync.persistence.labels` | Configuration parameter for `templateSync.persistence.labels` | `{}` |
+| `templateSync.persistence.accessModes` | Configuration parameter for `templateSync.persistence.accessModes` | `[ReadWriteOnce]` |
+| `templateSync.persistence.size` | Configuration parameter for `templateSync.persistence.size` | `2Gi` |
+| `templateSync.persistence.selector` | Https://kubernetes.io/docs/concepts/storage/persistent-volumes/#selector | `{}` |
+| `fetchUpstream.enabled` | Configuration parameter for `fetchUpstream.enabled` | `true` |
+| `fetchUpstream.replicaCount` | Configuration parameter for `fetchUpstream.replicaCount` | `1` |
+| `fetchUpstream.image.registry` | Configuration parameter for `fetchUpstream.image.registry` | `docker.io` |
+| `fetchUpstream.image.repository` | Configuration parameter for `fetchUpstream.image.repository` | `rclone/rclone` |
+| `fetchUpstream.image.pullPolicy` | Configuration parameter for `fetchUpstream.image.pullPolicy` | `Always` |
+| `fetchUpstream.image.tag` | Overrides the image tag whose default is the chart appVersion. | `1.66.0` |
+| `fetchUpstream.image.pullSecrets` | Optionally specify an array of imagePullSecrets (secrets must be manually created in the namespace) | `[]` |
+| `fetchUpstream.command` | Command overrides (if needed) | `[]` |
+| `fetchUpstream.args` | Args overrides (if needed) | `[]` |
+| `fetchUpstream.lifecycleHooks` | Configuration parameter for `fetchUpstream.lifecycleHooks` | `{}` |
+| `fetchUpstream.backoffLimit` | Backoff limit for the job (number of retries before failure) | `4` |
+| `fetchUpstream.podLabels` | Pod labels for the init job | `{}` |
+| `fetchUpstream.podAnnotations` | Pod annotations for the init job | `{}` |
+| `fetchUpstream.imagePullSecrets` | Image pull secrets | `[]` |
+| `fetchUpstream.automountServiceAccountToken` | Automount ServiceAccount token | `false` |
+| `fetchUpstream.hostAliases` | Host aliases | `[]` |
+| `fetchUpstream.initContainers` | Init containers | `[]` |
+| `fetchUpstream.extraEnvVars` | Extra environment variables | `[]` |
+| `fetchUpstream.extraEnvVarsCM` | ConfigMap for extra env vars | `""` |
+| `fetchUpstream.extraEnvVarsSecret` | Secret for extra env vars | `""` |
+| `fetchUpstream.podSecurityContext.enabled` | K8s Security Context for m8flow-minio pods Configure Pods Security Context | `false` |
+| `fetchUpstream.podSecurityContext.fsGroupChangePolicy` | K8s Security Context for m8flow-minio pods Configure Pods Security Context | `Always` |
+| `fetchUpstream.podSecurityContext.sysctls` | K8s Security Context for m8flow-minio pods Configure Pods Security Context | `[]` |
+| `fetchUpstream.podSecurityContext.supplementalGroups` | K8s Security Context for m8flow-minio pods Configure Pods Security Context | `[]` |
+| `fetchUpstream.podSecurityContext.fsGroup` | K8s Security Context for m8flow-minio pods Configure Pods Security Context | `1001` |
+| `fetchUpstream.containerSecurityContext.enabled` | Configure Container Security Context | `false` |
+| `fetchUpstream.containerSecurityContext.seLinuxOptions` | Configure Container Security Context | `{}` |
+| `fetchUpstream.containerSecurityContext.runAsUser` | Configure Container Security Context | `1001` |
+| `fetchUpstream.containerSecurityContext.runAsGroup` | Configure Container Security Context | `1001` |
+| `fetchUpstream.containerSecurityContext.runAsNonRoot` | Configure Container Security Context | `false` |
+| `fetchUpstream.containerSecurityContext.privileged` | Configure Container Security Context | `false` |
+| `fetchUpstream.containerSecurityContext.readOnlyRootFilesystem` | Configure Container Security Context | `false` |
+| `fetchUpstream.containerSecurityContext.allowPrivilegeEscalation` | Configure Container Security Context | `false` |
+| `fetchUpstream.containerSecurityContext.capabilities.drop` | Configure Container Security Context | `[ALL]` |
+| `fetchUpstream.containerSecurityContext.seccompProfile.type` | Configure Container Security Context | `RuntimeDefault` |
+| `fetchUpstream.containerSecurityContext.customLivenessProbe` | Custom probes | `{}` |
+| `fetchUpstream.containerSecurityContext.customReadinessProbe` | Configure Container Security Context | `{}` |
+| `fetchUpstream.containerSecurityContext.customStartupProbe` | Configure Container Security Context | `{}` |
+| `fetchUpstream.resourcesPreset` | M8flow-minio containers' resource requests and limits | `small` |
+| `fetchUpstream.resources` | Configuration parameter for `fetchUpstream.resources` | `{}` |
+| `fetchUpstream.extraVolumeMounts` | Additional volume mounts | `[]` |
+| `fetchUpstream.extraVolumes` | Additional volumes | `[]` |
+| `fetchUpstream.persistence.enabled` | If enabled, nodes are using Persistent Volume Claims If disabled, an emptyDir volume is used. This is not recommended. | `false` |
+| `fetchUpstream.persistence.existingClaim` | Existing PVC (optional) | `""` |
+| `fetchUpstream.persistence.subPath` | Configuration parameter for `fetchUpstream.persistence.subPath` | `""` |
+| `fetchUpstream.persistence.storageClass` | If defined, storageClassName: <storageClass> If set to "-", storageClassName: "", which disables dynamic provisioning If undefined (the default) or set to null, no storageClassName spec is set, choosing the default provisioner.  (gp2 on AWS, standard on GKE, AWS & OpenStack) | `""` |
+| `fetchUpstream.persistence.annotations` | Configuration parameter for `fetchUpstream.persistence.annotations` | `{}` |
+| `fetchUpstream.persistence.labels` | Configuration parameter for `fetchUpstream.persistence.labels` | `{}` |
+| `fetchUpstream.persistence.accessModes` | Configuration parameter for `fetchUpstream.persistence.accessModes` | `[ReadWriteOnce]` |
+| `fetchUpstream.persistence.size` | Configuration parameter for `fetchUpstream.persistence.size` | `2Gi` |
+| `fetchUpstream.persistence.selector` | Https://kubernetes.io/docs/concepts/storage/persistent-volumes/#selector | `{}` |
+| `smtpAttachments.enabled` | Configuration parameter for `smtpAttachments.enabled` | `true` |
+| `smtpAttachments.replicaCount` | Configuration parameter for `smtpAttachments.replicaCount` | `1` |
+| `smtpAttachments.image.registry` | Configuration parameter for `smtpAttachments.image.registry` | `docker.io` |
+| `smtpAttachments.image.repository` | Configuration parameter for `smtpAttachments.image.repository` | `alpine` |
+| `smtpAttachments.image.pullPolicy` | Configuration parameter for `smtpAttachments.image.pullPolicy` | `Always` |
+| `smtpAttachments.image.tag` | Overrides the image tag whose default is the chart appVersion. | `3.20` |
+| `smtpAttachments.image.pullSecrets` | Optionally specify an array of imagePullSecrets (secrets must be manually created in the namespace) | `[]` |
+| `smtpAttachments.command` | Command overrides (if needed) | `[]` |
+| `smtpAttachments.args` | Args overrides (if needed) | `[]` |
+| `smtpAttachments.lifecycleHooks` | Configuration parameter for `smtpAttachments.lifecycleHooks` | `{}` |
+| `smtpAttachments.backoffLimit` | Backoff limit for the job (number of retries before failure) | `4` |
+| `smtpAttachments.podLabels` | Pod labels for the init job | `{}` |
+| `smtpAttachments.podAnnotations` | Pod annotations for the init job | `{}` |
+| `smtpAttachments.imagePullSecrets` | Image pull secrets | `[]` |
+| `smtpAttachments.automountServiceAccountToken` | Automount ServiceAccount token | `false` |
+| `smtpAttachments.hostAliases` | Host aliases | `[]` |
+| `smtpAttachments.initContainers` | Init containers | `[]` |
+| `smtpAttachments.extraEnvVars` | Extra environment variables | `[]` |
+| `smtpAttachments.extraEnvVarsCM` | ConfigMap for extra env vars | `""` |
+| `smtpAttachments.extraEnvVarsSecret` | Secret for extra env vars | `""` |
+| `smtpAttachments.userAccessDir` | User access dir | `/app/data/email_attachments` |
+| `smtpAttachments.podSecurityContext.enabled` | K8s Security Context for m8flow-minio pods Configure Pods Security Context | `false` |
+| `smtpAttachments.podSecurityContext.fsGroupChangePolicy` | K8s Security Context for m8flow-minio pods Configure Pods Security Context | `Always` |
+| `smtpAttachments.podSecurityContext.sysctls` | K8s Security Context for m8flow-minio pods Configure Pods Security Context | `[]` |
+| `smtpAttachments.podSecurityContext.supplementalGroups` | K8s Security Context for m8flow-minio pods Configure Pods Security Context | `[]` |
+| `smtpAttachments.podSecurityContext.fsGroup` | K8s Security Context for m8flow-minio pods Configure Pods Security Context | `1001` |
+| `smtpAttachments.containerSecurityContext.enabled` | Configure Container Security Context | `false` |
+| `smtpAttachments.containerSecurityContext.seLinuxOptions` | Configure Container Security Context | `{}` |
+| `smtpAttachments.containerSecurityContext.runAsUser` | Configure Container Security Context | `1001` |
+| `smtpAttachments.containerSecurityContext.runAsGroup` | Configure Container Security Context | `1001` |
+| `smtpAttachments.containerSecurityContext.runAsNonRoot` | Configure Container Security Context | `false` |
+| `smtpAttachments.containerSecurityContext.privileged` | Configure Container Security Context | `false` |
+| `smtpAttachments.containerSecurityContext.readOnlyRootFilesystem` | Configure Container Security Context | `false` |
+| `smtpAttachments.containerSecurityContext.allowPrivilegeEscalation` | Configure Container Security Context | `false` |
+| `smtpAttachments.containerSecurityContext.capabilities.drop` | Configure Container Security Context | `[ALL]` |
+| `smtpAttachments.containerSecurityContext.seccompProfile.type` | Configure Container Security Context | `RuntimeDefault` |
+| `smtpAttachments.containerSecurityContext.customLivenessProbe` | Custom probes | `{}` |
+| `smtpAttachments.containerSecurityContext.customReadinessProbe` | Configure Container Security Context | `{}` |
+| `smtpAttachments.containerSecurityContext.customStartupProbe` | Configure Container Security Context | `{}` |
+| `smtpAttachments.resourcesPreset` | M8flow-minio containers' resource requests and limits | `small` |
+| `smtpAttachments.resources` | Configuration parameter for `smtpAttachments.resources` | `{}` |
+| `smtpAttachments.extraVolumeMounts` | Additional volume mounts | `[]` |
+| `smtpAttachments.extraVolumes` | Additional volumes | `[]` |
+| `smtpAttachments.persistence.enabled` | If enabled, nodes are using Persistent Volume Claims If disabled, an emptyDir volume is used. This is not recommended. | `false` |
+| `smtpAttachments.persistence.existingClaim` | Existing PVC (optional) | `""` |
+| `smtpAttachments.persistence.subPath` | Configuration parameter for `smtpAttachments.persistence.subPath` | `""` |
+| `smtpAttachments.persistence.storageClass` | If defined, storageClassName: <storageClass> If set to "-", storageClassName: "", which disables dynamic provisioning If undefined (the default) or set to null, no storageClassName spec is set, choosing the default provisioner.  (gp2 on AWS, standard on GKE, AWS & OpenStack) | `""` |
+| `smtpAttachments.persistence.annotations` | Configuration parameter for `smtpAttachments.persistence.annotations` | `{}` |
+| `smtpAttachments.persistence.labels` | Configuration parameter for `smtpAttachments.persistence.labels` | `{}` |
+| `smtpAttachments.persistence.accessModes` | Configuration parameter for `smtpAttachments.persistence.accessModes` | `[ReadWriteOnce]` |
+| `smtpAttachments.persistence.size` | Configuration parameter for `smtpAttachments.persistence.size` | `2Gi` |
+| `smtpAttachments.persistence.selector` | Https://kubernetes.io/docs/concepts/storage/persistent-volumes/#selector | `{}` |
+| `smtpAttachments.hostAttachments.persistence.enabled` | If enabled, nodes are using Persistent Volume Claims If disabled, an emptyDir volume is used. This is not recommended. | `false` |
+| `smtpAttachments.hostAttachments.persistence.existingClaim` | Existing PVC (optional) | `""` |
+| `smtpAttachments.hostAttachments.persistence.subPath` | Configuration parameter for `smtpAttachments.hostAttachments.persistence.subPath` | `""` |
+| `smtpAttachments.hostAttachments.persistence.storageClass` | If defined, storageClassName: <storageClass> If set to "-", storageClassName: "", which disables dynamic provisioning If undefined (the default) or set to null, no storageClassName spec is set, choosing the default provisioner.  (gp2 on AWS, standard on GKE, AWS & OpenStack) | `""` |
+| `smtpAttachments.hostAttachments.persistence.annotations` | Configuration parameter for `smtpAttachments.hostAttachments.persistence.annotations` | `{}` |
+| `smtpAttachments.hostAttachments.persistence.labels` | Configuration parameter for `smtpAttachments.hostAttachments.persistence.labels` | `{}` |
+| `smtpAttachments.hostAttachments.persistence.accessModes` | Configuration parameter for `smtpAttachments.hostAttachments.persistence.accessModes` | `[ReadWriteOnce]` |
+| `smtpAttachments.hostAttachments.persistence.size` | Configuration parameter for `smtpAttachments.hostAttachments.persistence.size` | `2Gi` |
+| `smtpAttachments.hostAttachments.persistence.selector` | Https://kubernetes.io/docs/concepts/storage/persistent-volumes/#selector | `{}` |
+| `slackAttachments.enabled` | Configuration parameter for `slackAttachments.enabled` | `true` |
+| `slackAttachments.replicaCount` | Configuration parameter for `slackAttachments.replicaCount` | `1` |
+| `slackAttachments.image.registry` | Configuration parameter for `slackAttachments.image.registry` | `docker.io` |
+| `slackAttachments.image.repository` | Configuration parameter for `slackAttachments.image.repository` | `alpine` |
+| `slackAttachments.image.pullPolicy` | Configuration parameter for `slackAttachments.image.pullPolicy` | `Always` |
+| `slackAttachments.image.tag` | Overrides the image tag whose default is the chart appVersion. | `3.20` |
+| `slackAttachments.image.pullSecrets` | Optionally specify an array of imagePullSecrets (secrets must be manually created in the namespace) | `[]` |
+| `slackAttachments.command` | Command overrides (if needed) | `[]` |
+| `slackAttachments.args` | Args overrides (if needed) | `[]` |
+| `slackAttachments.lifecycleHooks` | Configuration parameter for `slackAttachments.lifecycleHooks` | `{}` |
+| `slackAttachments.backoffLimit` | Backoff limit for the job (number of retries before failure) | `4` |
+| `slackAttachments.podLabels` | Pod labels for the init job | `{}` |
+| `slackAttachments.podAnnotations` | Pod annotations for the init job | `{}` |
+| `slackAttachments.imagePullSecrets` | Image pull secrets | `[]` |
+| `slackAttachments.automountServiceAccountToken` | Automount ServiceAccount token | `false` |
+| `slackAttachments.hostAliases` | Host aliases | `[]` |
+| `slackAttachments.initContainers` | Init containers | `[]` |
+| `slackAttachments.extraEnvVars` | Extra environment variables | `[]` |
+| `slackAttachments.extraEnvVarsCM` | ConfigMap for extra env vars | `""` |
+| `slackAttachments.extraEnvVarsSecret` | Secret for extra env vars | `""` |
+| `slackAttachments.userAccessDir` | User access dir | `/app/data/email_attachments` |
+| `slackAttachments.podSecurityContext.enabled` | K8s Security Context for m8flow-minio pods Configure Pods Security Context | `false` |
+| `slackAttachments.podSecurityContext.fsGroupChangePolicy` | K8s Security Context for m8flow-minio pods Configure Pods Security Context | `Always` |
+| `slackAttachments.podSecurityContext.sysctls` | K8s Security Context for m8flow-minio pods Configure Pods Security Context | `[]` |
+| `slackAttachments.podSecurityContext.supplementalGroups` | K8s Security Context for m8flow-minio pods Configure Pods Security Context | `[]` |
+| `slackAttachments.podSecurityContext.fsGroup` | K8s Security Context for m8flow-minio pods Configure Pods Security Context | `1001` |
+| `slackAttachments.containerSecurityContext.enabled` | Configure Container Security Context | `false` |
+| `slackAttachments.containerSecurityContext.seLinuxOptions` | Configure Container Security Context | `{}` |
+| `slackAttachments.containerSecurityContext.runAsUser` | Configure Container Security Context | `1001` |
+| `slackAttachments.containerSecurityContext.runAsGroup` | Configure Container Security Context | `1001` |
+| `slackAttachments.containerSecurityContext.runAsNonRoot` | Configure Container Security Context | `false` |
+| `slackAttachments.containerSecurityContext.privileged` | Configure Container Security Context | `false` |
+| `slackAttachments.containerSecurityContext.readOnlyRootFilesystem` | Configure Container Security Context | `false` |
+| `slackAttachments.containerSecurityContext.allowPrivilegeEscalation` | Configure Container Security Context | `false` |
+| `slackAttachments.containerSecurityContext.capabilities.drop` | Configure Container Security Context | `[ALL]` |
+| `slackAttachments.containerSecurityContext.seccompProfile.type` | Configure Container Security Context | `RuntimeDefault` |
+| `slackAttachments.containerSecurityContext.customLivenessProbe` | Custom probes | `{}` |
+| `slackAttachments.containerSecurityContext.customReadinessProbe` | Configure Container Security Context | `{}` |
+| `slackAttachments.containerSecurityContext.customStartupProbe` | Configure Container Security Context | `{}` |
+| `slackAttachments.resourcesPreset` | M8flow-minio containers' resource requests and limits | `small` |
+| `slackAttachments.resources` | Configuration parameter for `slackAttachments.resources` | `{}` |
+| `slackAttachments.extraVolumeMounts` | Additional volume mounts | `[]` |
+| `slackAttachments.extraVolumes` | Additional volumes | `[]` |
+| `slackAttachments.persistence.enabled` | If enabled, nodes are using Persistent Volume Claims If disabled, an emptyDir volume is used. This is not recommended. | `false` |
+| `slackAttachments.persistence.existingClaim` | Existing PVC (optional) | `""` |
+| `slackAttachments.persistence.subPath` | Configuration parameter for `slackAttachments.persistence.subPath` | `""` |
+| `slackAttachments.persistence.storageClass` | If defined, storageClassName: <storageClass> If set to "-", storageClassName: "", which disables dynamic provisioning If undefined (the default) or set to null, no storageClassName spec is set, choosing the default provisioner.  (gp2 on AWS, standard on GKE, AWS & OpenStack) | `""` |
+| `slackAttachments.persistence.annotations` | Configuration parameter for `slackAttachments.persistence.annotations` | `{}` |
+| `slackAttachments.persistence.labels` | Configuration parameter for `slackAttachments.persistence.labels` | `{}` |
+| `slackAttachments.persistence.accessModes` | Configuration parameter for `slackAttachments.persistence.accessModes` | `[ReadWriteOnce]` |
+| `slackAttachments.persistence.size` | Configuration parameter for `slackAttachments.persistence.size` | `2Gi` |
+| `slackAttachments.persistence.selector` | Https://kubernetes.io/docs/concepts/storage/persistent-volumes/#selector | `{}` |
+| `slackAttachments.hostAttachments.persistence.enabled` | If enabled, nodes are using Persistent Volume Claims If disabled, an emptyDir volume is used. This is not recommended. | `false` |
+| `slackAttachments.hostAttachments.persistence.existingClaim` | Existing PVC (optional) | `""` |
+| `slackAttachments.hostAttachments.persistence.subPath` | Configuration parameter for `slackAttachments.hostAttachments.persistence.subPath` | `""` |
+| `slackAttachments.hostAttachments.persistence.storageClass` | If defined, storageClassName: <storageClass> If set to "-", storageClassName: "", which disables dynamic provisioning If undefined (the default) or set to null, no storageClassName spec is set, choosing the default provisioner.  (gp2 on AWS, standard on GKE, AWS & OpenStack) | `""` |
+| `slackAttachments.hostAttachments.persistence.annotations` | Configuration parameter for `slackAttachments.hostAttachments.persistence.annotations` | `{}` |
+| `slackAttachments.hostAttachments.persistence.labels` | Configuration parameter for `slackAttachments.hostAttachments.persistence.labels` | `{}` |
+| `slackAttachments.hostAttachments.persistence.accessModes` | Configuration parameter for `slackAttachments.hostAttachments.persistence.accessModes` | `[ReadWriteOnce]` |
+| `slackAttachments.hostAttachments.persistence.size` | Configuration parameter for `slackAttachments.hostAttachments.persistence.size` | `2Gi` |
+| `slackAttachments.hostAttachments.persistence.selector` | Https://kubernetes.io/docs/concepts/storage/persistent-volumes/#selector | `{}` |
