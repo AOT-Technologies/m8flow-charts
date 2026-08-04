@@ -1,7 +1,7 @@
 apiVersion: v2
 name: m8flow-nats-ui
 description: m8flow-nats-ui is esigned to seamlessly integrate with forms-flow components, enabling efficient communication between MCP clients and backend services provided by formsflow.
-icon: "https://raw.githubusercontent.com/AOT-Technologies/forms-flow-ai/develop/.images/logo.png"
+icon: "https://raw.githubusercontent.com/AOT-Technologies/m8flow/refs/heads/main/docs/images/m8flow_logo.png"
 version: 1.0.0
 type: application
 appVersion: "v1.0.0"

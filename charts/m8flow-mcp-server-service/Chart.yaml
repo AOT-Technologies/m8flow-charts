@@ -1,6 +1,6 @@
 apiVersion: v2
 name: m8flow-mcp-server-service
-description: Model Context Protocol (MCP) server for m8flow workflow management - exposes m8flow's backend API as MCP tools over HTTP.
+description: server that exposes m8flow workflow capabilities to AI assistants such as Claude Desktop, Cursor, and other MCP-compatible clients.
 version: 1.0.0
 type: application
 appVersion: "v1.0.0"

@@ -1,7 +1,7 @@
 apiVersion: v2
 name: m8flow-postgresql
 description: m8flow-postgresql is a PostgreSQL chart for m8flow.
-icon: "https://raw.githubusercontent.com/AOT-Technologies/forms-flow-ai/develop/.images/logo.png"
+icon: "https://raw.githubusercontent.com/AOT-Technologies/m8flow/refs/heads/main/docs/images/m8flow_logo.png"
 version: 1.0.0
 type: application
 appVersion: "v1.0.0"

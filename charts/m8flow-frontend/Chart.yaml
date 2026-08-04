@@ -1,7 +1,7 @@
 apiVersion: v2
 name: m8flow-frontend
-description: m8flow-frontend is a component for managing apis provided by formsflow.
-icon: "https://raw.githubusercontent.com/AOT-Technologies/forms-flow-ai/develop/.images/logo.png"
+description: m8flow-specific frontend layer implemented as a standalone React/Vite application. It extends the upstream UI (spiffworkflow-frontend) without modifying upstream files.
+icon: "https://raw.githubusercontent.com/AOT-Technologies/m8flow/refs/heads/main/docs/images/m8flow_logo.png"
 version: 1.0.0
 type: application
 appVersion: "v1.0.0"

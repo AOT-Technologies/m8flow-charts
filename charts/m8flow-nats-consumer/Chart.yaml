@@ -1,7 +1,7 @@
 apiVersion: v2
 name: m8flow-nats-consumer
-description: m8flow-nats-consumer-consumer-consumer-consumer-consumer-consumer-consumer-consumer-consumer-consumer-consumer-consumer is to generate pdf with form submission data and it's provided by formsflow.
-icon: "https://raw.githubusercontent.com/AOT-Technologies/forms-flow-ai/develop/.images/logo.png"
+description: Standalone Python service that bridges NATS JetStream to M8Flow's SpiffWorkflow engine. It validates publisher identity via a hashed API Key via the /m8flow/nats-tokens API, then instantiates workflow processes natively inside the Flask application context.
+icon: "https://raw.githubusercontent.com/AOT-Technologies/m8flow/refs/heads/main/docs/images/m8flow_logo.png"
 version: 1.0.0
 type: application
 appVersion: "v1.0.0"
