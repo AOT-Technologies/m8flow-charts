@@ -1,6 +1,6 @@
 apiVersion: v2
 name: m8flow-minio
-description: m8flow-minio is an adaptive tier for correlating form management, BPM and analytics together. The goal of the REST API is to provide access to all relevant interfaces of the system provided by formsflow.
+description: S3-compatible object storage service for storing process models, form templates, and file attachments in the m8flow platform.
 icon: "https://raw.githubusercontent.com/AOT-Technologies/m8flow/refs/heads/main/docs/images/m8flow_logo.png"
 version: 1.0.0
 type: application

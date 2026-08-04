@@ -1,6 +1,6 @@
 apiVersion: v2
 name: m8flow-celery-flower
-description: m8flow-celery-flower is to generate pdf with form submission data and it's provided by formsflow.
+description: Web-based real-time monitoring and administration tool for Celery workers and background task queues in m8flow. Reuses the m8flow-backend container image.
 icon: "https://raw.githubusercontent.com/AOT-Technologies/m8flow/refs/heads/main/docs/images/m8flow_logo.png"
 version: 1.0.0
 type: application

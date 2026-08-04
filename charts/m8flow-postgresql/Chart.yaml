@@ -1,6 +1,6 @@
 apiVersion: v2
 name: m8flow-postgresql
-description: m8flow-postgresql is a PostgreSQL chart for m8flow.
+description: In-cluster PostgreSQL database chart for local development, testing, and single-cluster deployments of the m8flow platform.
 icon: "https://raw.githubusercontent.com/AOT-Technologies/m8flow/refs/heads/main/docs/images/m8flow_logo.png"
 version: 1.0.0
 type: application

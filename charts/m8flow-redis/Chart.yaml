@@ -1,6 +1,6 @@
 apiVersion: v2
 name: m8flow-redis
-description: m8flow-redis is an adaptive tier for correlating form management, BPM and analytics together. The goal of the REST API is to provide access to all relevant interfaces of the system provided by formsflow.
+description: In-cluster Redis cache and in-memory data store acting as the Celery task queue broker and caching layer for m8flow backend services.
 icon: "https://raw.githubusercontent.com/AOT-Technologies/m8flow/refs/heads/main/docs/images/m8flow_logo.png"
 version: 1.0.0
 type: application

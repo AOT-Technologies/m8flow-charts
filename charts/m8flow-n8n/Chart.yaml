@@ -1,6 +1,6 @@
 apiVersion: v2
 name: m8flow-n8n
-description: n8n workflow-automation engine, deployed alongside m8flow for internal automation workflows (e.g. notification/integration flows triggered from m8flow events). Not part of the SpiffArena/m8flow application itself - a separate open-source tool (n8n.io), same pattern as running any other third-party service in this cluster.
+description: Workflow automation engine (n8n) integrated with m8flow for orchestrating complex third-party API integrations, webhooks, and event-driven automation workflows.
 icon: "https://raw.githubusercontent.com/AOT-Technologies/m8flow/refs/heads/main/docs/images/m8flow_logo.png"
 version: 1.0.0
 type: application

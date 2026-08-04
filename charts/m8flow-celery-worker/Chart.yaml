@@ -1,6 +1,6 @@
 apiVersion: v2
 name: m8flow-celery-worker
-description: m8flow-celery-worker delivers progressive web application with React provided by formsflow.
+description: Asynchronous background worker service handling scheduled jobs, script tasks, and long-running process executions for m8flow. Reuses the m8flow-backend container image.
 icon: "https://raw.githubusercontent.com/AOT-Technologies/m8flow/refs/heads/main/docs/images/m8flow_logo.png"
 version: 1.0.0
 type: application

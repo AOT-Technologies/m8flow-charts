@@ -1,6 +1,6 @@
 apiVersion: v2
 name: m8flow-nats-ui
-description: m8flow-nats-ui is esigned to seamlessly integrate with forms-flow components, enabling efficient communication between MCP clients and backend services provided by formsflow.
+description: Web-based monitoring dashboard (NATS UI / nui) with reverse-proxy authentication for inspecting NATS JetStream event streams, topics, consumers, and message activity in m8flow.
 icon: "https://raw.githubusercontent.com/AOT-Technologies/m8flow/refs/heads/main/docs/images/m8flow_logo.png"
 version: 1.0.0
 type: application

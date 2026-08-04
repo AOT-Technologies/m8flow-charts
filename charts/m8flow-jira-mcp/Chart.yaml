@@ -1,6 +1,6 @@
 apiVersion: v2
 name: m8flow-jira-mcp
-description: Third-party MCP server (sooperset/mcp-atlassian) exposing Jira as MCP tools over HTTP, used internally by m8flow's own MCP/agent tooling. Not m8flow-owned code - matches the QA ECS reference deployment (m8flow-qa-jira-mcp).
+description: Model Context Protocol (MCP) server integrating Atlassian Jira, enabling AI assistants and m8flow workflow automation tools to manage Jira issues, projects, and work items over HTTP.
 version: 1.0.0
 type: application
 appVersion: "v1.0.0"
