@@ -1,6 +1,0 @@
-dependencies:
-- name: common
-  repository: oci://registry-1.docker.io/m8flow
-  version: 1.0.0
-digest: sha256:6fae3a4666a6168e98d60edbf748dcaf5f9f45c88061abb027ce9300add37f50
-generated: "2026-07-29T19:10:56.1931841+05:30"
