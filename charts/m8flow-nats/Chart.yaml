@@ -1,10 +1,10 @@
 apiVersion: v2
 name: m8flow-nats
-description: m8flow-nats is to generate pdf with form submission data and it's provided by formsflow.
-icon: "https://raw.githubusercontent.com/AOT-Technologies/forms-flow-ai/develop/.images/logo.png"
-version: v8.4.0
+description: High-performance messaging system and event streaming broker (NATS JetStream) providing asynchronous event-driven communication across m8flow platform microservices.
+icon: "https://raw.githubusercontent.com/AOT-Technologies/m8flow/refs/heads/main/docs/images/m8flow_logo.png"
+version: 1.0.0
 type: application
-appVersion: "8.4.0"
+appVersion: "v1.0.0"
 dependencies:
 - name: common
   repository: oci://registry-1.docker.io/m8flow

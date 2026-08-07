@@ -107,7 +107,7 @@ spec:
                   name: {{ include "common.names.fullname" . }}
                   key: M8FLOW_CONNECTOR_SLACK_UPLOAD_FILE_LIMIT_MB
           {{- if .Values.extraEnvVars }}
-          {{- include "common.tplvalues.render" (dict "value" .Values.extraEnvVars "context" $) | nindent 8 }}
+          {{- include "common.tplvalues.render" (dict "value" .Values.extraEnvVars "context" $) | nindent 12 }}
           {{- end }}
           {{- if or .Values.extraEnvVarsCM .Values.extraEnvVarsSecret }}
           envFrom:
@@ -148,50 +148,33 @@ spec:
           resources: {{- include "common.resources.preset" (dict "type" .Values.resourcesPreset) | nindent 12 }}
           {{- end }}
           volumeMounts:
-            - name: smtp_attachments
-              mountPath: /app/data/email_attachments
-              subPath: email_attachments
+            # Was "/app/data/email_attachments" with subPath
+            # "email_attachments" - didn't match smtp.AttachmentsUserAccessDir
+            # (the app's own config, "/email_attachments") at all, and
+            # nothing here overrode that value to compensate. Fixed to the
+            # exact path the app expects, with no subPath - the shared
+            # PVC's own root is already exactly this directory (see
+            # m8flow-deployment/k8s/efs-shared-volumes.yaml).
+            - name: smtp-attachments
+              mountPath: /email_attachments
             {{- if .Values.extraVolumeMounts }}
             {{- include "common.tplvalues.render" (dict "value" .Values.extraVolumeMounts "context" $) | nindent 12 }}
             {{- end }}
-            {{- if .Values.sidecars }}
-            {{- include "common.tplvalues.render" ( dict "value" .Values.sidecars "context" $) | nindent 8 }}
-            {{- end }}
+        {{- if .Values.sidecars }}
+        {{- include "common.tplvalues.render" ( dict "value" .Values.sidecars "context" $) | nindent 8 }}
+        {{- end }}
       volumes:
       {{- if not .Values.persistence.enabled }}
-      - name: smtp_attachments
+      - name: smtp-attachments
         emptyDir: {}
       {{- else if .Values.persistence.existingClaim }}
-      - name: smtp_attachments
+      - name: smtp-attachments
         persistentVolumeClaim:
           claimName: {{ printf "%s" (tpl .Values.persistence.existingClaim .) }}
+      {{- else }}
+        {{ fail "persistence.existingClaim is required when persistence.enabled=true (e.g. m8flow-demo-smtp-attachments) - dynamic provisioning is not supported here (this is a Deployment, not a StatefulSet). See docs/operations-guide.md §8." }}
       {{- end }}
         {{- if .Values.extraVolumes }}
         {{- include "common.tplvalues.render" (dict "value" .Values.extraVolumes "context" $) | nindent 6 }}
         {{- end }}
       restartPolicy: Always
-  {{- if and .Values.persistence.enabled (not .Values.persistence.existingClaim) }}
-  volumeClaimTemplates:
-    - apiVersion: v1
-      kind: PersistentVolumeClaim
-      metadata:
-        name: smtp_attachments
-        {{- if .Values.persistence.annotations }}
-        annotations: {{- include "common.tplvalues.render" (dict "value" .Values.persistence.annotations "context" $) | nindent 10 }}
-        {{- end }}
-        {{- if .Values.persistence.labels }}
-        labels: {{- include "common.tplvalues.render" (dict "value" .Values.persistence.labels "context" $) | nindent 10 }}
-        {{- end }}
-      spec:
-        accessModes:
-        {{- range .Values.persistence.accessModes }}
-          - {{ . | quote }}
-        {{- end }}
-        resources:
-          requests:
-            storage: {{ .Values.persistence.size | quote }}
-        {{- include "common.storage.class" (dict "persistence" .Values.persistence "global" .Values.global) | nindent 8 }}
-        {{- if .Values.persistence.selector }}
-        selector: {{- include "common.tplvalues.render" (dict "value" .Values.persistence.selector "context" $) | nindent 10 }}
-        {{- end -}}
-  {{- end }}

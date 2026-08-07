@@ -1,0 +1,12 @@
+apiVersion: v2
+name: m8flow-jira-mcp
+description: Model Context Protocol (MCP) server integrating Atlassian Jira, enabling AI assistants and m8flow workflow automation tools to manage Jira issues, projects, and work items over HTTP.
+version: 1.0.0
+type: application
+appVersion: "v1.0.0"
+dependencies:
+- name: common
+  repository: oci://registry-1.docker.io/m8flow
+  tags:
+  - m8flow-common
+  version: 1.0.0

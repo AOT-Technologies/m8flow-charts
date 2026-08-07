@@ -4,15 +4,16 @@ image:
   repository: m8flow/m8flow-backend
   pullPolicy: Always
   # Overrides the image tag whose default is the chart appVersion.
-  tag: "1.0.1-rc"
+  # MUST match m8flow-backend's tag — see the comment there. All
+  # m8flow-backend-image consumers share one DB/Alembic migration chain.
+  tag: "1.0.6-rc"
     ## Optionally specify an array of imagePullSecrets (secrets must be manually created in the namespace)
   ## ref: https://kubernetes.io/docs/tasks/configure-pod-container/pull-image-private-registry/
   ## Example:
   ## pullSecrets:
   ##   - myRegistryKeySecretName
   ##
-  pullSecrets:
-    - ""
+  pullSecrets: []
 ## @param nameOverride String to partially override common.names.fullname
 ##
 nameOverride: ""
@@ -187,7 +188,10 @@ automountServiceAccountToken: true
 ##   - name: FOO
 ##     value: "bar"
 ##
-extraEnvVars: []
+extraEnvVars:
+  # See charts/m8flow-backend/values.yaml for why this is needed.
+  - name: M8FLOW_BACKEND_USE_UV
+    value: "false"
 ## @param extraEnvVarsCM Name of existing ConfigMap containing extra env vars
 ##
 extraEnvVarsCM: ""
@@ -559,7 +563,10 @@ processModels:
   selector: {}
   ## @param persistence.matchExpressions matchExpressions Persistent Volume selectors
 templates:
-  storageDir: "/data/templates"
+  # Must match the actual templates volume mount path exactly (see
+  # templates/deployment.yaml) and m8flow-backend's/m8flow-celery-worker's
+  # same setting - all three share one PVC.
+  storageDir: "/app/templates"
   ## Enable persistence using Persistent Volume Claims
   ## ref: https://kubernetes.io/docs/concepts/storage/persistent-volumes/
   ##
@@ -610,15 +617,20 @@ defaultTenantId: ""
 # Backend
 # ------------------------------------------------------------------------------
 backend:
-  bpmnSpecAbsoluteDir: ""
+  bpmnSpecAbsoluteDir: /app/process_models
   swUpgradeDb: "false"
   m8flowUpgradeDb: "false"
   runningInCeleryWorker: "false"
   celeryEnabled: "false"
   corsAllowOrigins: "*"
-  encryptionLib: ""
+  # Matches m8flow-backend's/m8flow-celery-worker's default - must be
+  # consistent across the whole backend-family since they decrypt data
+  # encrypted by each other.
+  encryptionLib: cryptography
   permissionsFilePath: ""
-  connectorProxyUrl: ""
+  # Default matches m8flow-connector-proxy's own service/port - see the
+  # identical note in m8flow-backend's values.yaml and §6.
+  connectorProxyUrl: "http://m8flow-connector-proxy:8004"
   urlForFrontend: ""
   logLevel: "INFO"
   env: "production"
@@ -626,8 +638,11 @@ backend:
   # Secrets
   databaseUri: ""
   spiffWorkflowDatabaseUri: ""
-  celeryResultBackend: ""
-  celeryBrokerUrl: ""
+  # Safe defaults even though celeryEnabled is "false" here - if that's ever
+  # flipped on without also setting these, empty values silently fall back
+  # to redis://localhost:6379, which nothing listens on. See §6.
+  celeryResultBackend: "redis://m8flow-redis:6379/0"
+  celeryBrokerUrl: "redis://m8flow-redis:6379/0"
   encryptionKey: ""
 
 # ------------------------------------------------------------------------------
@@ -653,22 +668,26 @@ openId:
 # ------------------------------------------------------------------------------
 nats:
   enabled: "true"
-  Url: ""
-  subject: ""
+  url: ""
+  # This deployment has exactly one events subject/stream - there's no
+  # reason for a fresh install to have to rediscover these exact strings.
+  subject: "m8flow.events.>"
   user: ""
   password: ""
-  streamName: ""
+  streamName: "m8flow-events"
+  durableName: "m8flow-nats-consumer"
   fetchBatch: "10"
   fetchTimeout: "5"
   dedupBucket: "m8flow-dedup"
-  dedupTTL: ""
+  dedupTTL: "86400"
   tokenSalt: ""
 
 # ------------------------------------------------------------------------------
 # Redis
 # ------------------------------------------------------------------------------
 redis:
-  host: ""
+  # Default matches the m8flow-redis chart's own release/service name.
+  host: "m8flow-redis"
 
 # ------------------------------------------------------------------------------
 # SQLAlchemy
@@ -687,7 +706,8 @@ flask:
 # MinIO
 # ------------------------------------------------------------------------------
 minio:
-  endpoint: ""
+  # Default matches the m8flow-minio chart's own release/service name.
+  endpoint: "http://m8flow-minio:9000"
 
 # ------------------------------------------------------------------------------
 # m8flow
@@ -699,7 +719,7 @@ m8flow:
 # SpiffWorkflow
 # ------------------------------------------------------------------------------
 spiffworkflow:
-  wsgiPathPrefix: ""
+  wsgiPathPrefix: "/api"
 
   authConfigs:
     zero:

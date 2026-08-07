@@ -99,8 +99,23 @@ spec:
                 configMapKeyRef:
                   name: {{ include "common.names.fullname" . }}
                   key: SPIFFWORKFLOW_FRONTEND_INTERNAL_PORT
+            - name: M8FLOW_NATS_UI_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: {{ include "common.names.fullname" . }}
+                  key: M8FLOW_NATS_UI_URL
+            - name: M8FLOW_MCP_SERVER_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: {{ include "common.names.fullname" . }}
+                  key: M8FLOW_MCP_SERVER_URL
+            - name: M8FLOW_CELERY_FLOWER_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: {{ include "common.names.fullname" . }}
+                  key: M8FLOW_CELERY_FLOWER_URL
           {{- if .Values.extraEnvVars }}
-          {{- include "common.tplvalues.render" (dict "value" .Values.extraEnvVars "context" $) | nindent 8 }}
+          {{- include "common.tplvalues.render" (dict "value" .Values.extraEnvVars "context" $) | nindent 12 }}
           {{- end }}
           envFrom:
             {{- if .Values.extraEnvVarsCM }}
@@ -126,9 +141,9 @@ spec:
             {{- if .Values.extraVolumeMounts }}
             {{- include "common.tplvalues.render" ( dict "value" .Values.extraVolumeMounts "context" $ ) | nindent 12 }}
             {{- end }}
-            {{- if .Values.sidecars }}
-            {{- include "common.tplvalues.render" ( dict "value" .Values.sidecars "context" $) | nindent 8 }}
-            {{- end }}
+        {{- if .Values.sidecars }}
+        {{- include "common.tplvalues.render" ( dict "value" .Values.sidecars "context" $) | nindent 8 }}
+        {{- end }}
       volumes:
       {{- if .Values.extraVolumes }}
       {{- include "common.tplvalues.render" (dict "value" .Values.extraVolumes "context" $) | nindent 8 }}

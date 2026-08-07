@@ -1,13 +1,13 @@
 apiVersion: v2
 name: m8flow-connector-proxy
-description: m8flow-connector-proxy is an adaptive tier for correlating form management, BPM and analytics together. The goal of the REST API is to provide access to all relevant interfaces of the system provided by formsflow.
-icon: "https://raw.githubusercontent.com/AOT-Technologies/forms-flow-ai/develop/.images/logo.png"
-version: v8.4.0
+description: m8flow-connector-proxy serves as an intermediary service enabling seamless communication between the M8Flow engine and external systems. You can configure multiple connectors to be used safely and efficiently in Service Tasks to handle integrations.
+icon: "https://raw.githubusercontent.com/AOT-Technologies/m8flow/refs/heads/main/docs/images/m8flow_logo.png"
+version: 1.0.0
 type: application
-appVersion: "v8.4.0"
+appVersion: "v1.0.0"
 dependencies:
 - name: common
-  repository: https://charts.bitnami.com/bitnami
+  repository: oci://registry-1.docker.io/m8flow
   tags:
-  - bitnami-common
-  version: 2.27.0
+  - m8flow-common
+  version: 1.0.0

@@ -1,0 +1,32 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "common.names.fullname" . }}
+  namespace: {{ include "common.names.namespace" . | quote }}
+  labels: {{- include "common.labels.standard" ( dict "customLabels" .Values.commonLabels "context" $ ) | nindent 4 }}
+    app.kubernetes.io/component: m8flow-mcp-server-service
+  {{- if .Values.commonAnnotations }}
+  annotations: {{- include "common.tplvalues.render" ( dict "value" .Values.commonAnnotations "context" $ ) | nindent 4 }}
+  {{- end }}
+data:
+  SERVER_TYPE: {{ .Values.mcp.serverType | quote }}
+  HOST: {{ .Values.mcp.host | quote }}
+  PORT: {{ .Values.containerPorts.http | quote }}
+  LOG_LEVEL: {{ .Values.mcp.logLevel | quote }}
+  LOG_FORMAT: {{ .Values.mcp.logFormat | quote }}
+
+  M8FLOW_API_URL: {{ .Values.mcp.m8flowApiUrl | quote }}
+  M8FLOW_API_TIMEOUT: {{ .Values.mcp.m8flowApiTimeout | quote }}
+
+  KEYCLOAK_URL: {{ .Values.mcp.keycloak.url | quote }}
+  KEYCLOAK_REALM: {{ .Values.mcp.keycloak.realm | quote }}
+  CLIENT_ID: {{ .Values.mcp.keycloak.clientId | quote }}
+  OIDC_CONFIG_URL: {{ printf "%s/realms/%s/.well-known/openid-configuration" .Values.mcp.keycloak.url .Values.mcp.keycloak.realm | quote }}
+
+  MCP_OIDC_BASE_URL: {{ .Values.mcp.oidc.baseUrl | quote }}
+  MCP_OIDC_ISSUER_URL: {{ .Values.mcp.oidc.issuerUrl | quote }}
+  MCP_OIDC_REDIRECT_PATH: {{ .Values.mcp.oidc.redirectPath | quote }}
+  MCP_OIDC_REQUIRE_CONSENT: {{ .Values.mcp.oidc.requireConsent | quote }}
+
+  REQUIRED_SCOPES: {{ .Values.mcp.requiredScopes | quote }}
+  VERIFY_ID_TOKEN: {{ .Values.mcp.verifyIdToken | quote }}

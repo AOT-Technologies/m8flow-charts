@@ -247,6 +247,11 @@ spec:
                 configMapKeyRef:
                   name: {{ include "common.names.fullname" . }}
                   key: M8FLOW_TEMPLATES_STORAGE_DIR
+            - name: M8FLOW_LOAD_SAMPLE_TEMPLATES
+              valueFrom:
+                configMapKeyRef:
+                  name: {{ include "common.names.fullname" . }}
+                  key: M8FLOW_LOAD_SAMPLE_TEMPLATES
             - name: M8FLOW_BACKEND_LOG_LEVEL
               valueFrom:
                 configMapKeyRef:
@@ -262,6 +267,11 @@ spec:
                 configMapKeyRef:
                   name: {{ include "common.names.fullname" . }}
                   key: SPIFFWORKFLOW_BACKEND_AUTH_CONFIGS__0__identifier
+            - name: SPIFFWORKFLOW_BACKEND_AUTH_CONFIGS__0__label
+              valueFrom:
+                configMapKeyRef:
+                  name: {{ include "common.names.fullname" . }}
+                  key: SPIFFWORKFLOW_BACKEND_AUTH_CONFIGS__0__label
             - name: MINIO_ENDPOINT
               valueFrom:
                 configMapKeyRef:
@@ -272,6 +282,11 @@ spec:
                 configMapKeyRef:
                   name: {{ include "common.names.fullname" . }}
                   key: SPIFFWORKFLOW_BACKEND_AUTH_CONFIGS__1__identifier
+            - name: SPIFFWORKFLOW_BACKEND_AUTH_CONFIGS__1__label
+              valueFrom:
+                configMapKeyRef:
+                  name: {{ include "common.names.fullname" . }}
+                  key: SPIFFWORKFLOW_BACKEND_AUTH_CONFIGS__1__label
             - name: "FLASK_SESSION_SECRET_KEY"
               valueFrom:
                 secretKeyRef:
@@ -343,7 +358,7 @@ spec:
                   name: {{ include "common.names.fullname" . }}
                   key: SPIFFWORKFLOW_BACKEND_PROXY_COUNT_FOR_PROXY_FIX
           {{- if .Values.extraEnvVars }}
-          {{- include "common.tplvalues.render" (dict "value" .Values.extraEnvVars "context" $) | nindent 8 }}
+          {{- include "common.tplvalues.render" (dict "value" .Values.extraEnvVars "context" $) | nindent 12 }}
           {{- end }}
           {{- if or .Values.extraEnvVarsCM .Values.extraEnvVarsSecret }}
           envFrom:
@@ -366,11 +381,39 @@ spec:
           resources: {{- include "common.resources.preset" (dict "type" .Values.resourcesPreset) | nindent 12 }}
           {{- end }}
           volumeMounts:
+            # process-models/templates belong here, on the actual app
+            # container - previously attached to the nginx sidecar below
+            # instead, which never reads or writes these files at all.
+            # Invisible while persistence.enabled was false everywhere
+            # (an unmounted path just meant the app wrote to its own local
+            # container filesystem, which "worked" until anything actually
+            # needed the files to be shared/durable) - only surfaced when
+            # verifying process_models were actually visible across
+            # m8flow-backend/-celery-worker/-nats-consumer for real.
+            #
+            # No subPath - each of the 3 shared PVCs' own root is already
+            # exactly the intended directory (see m8flow-deployment/k8s/
+            # efs-shared-volumes.yaml); m8flow-nats-consumer's equivalent
+            # mount already works this way. A subPath here would nest an
+            # extra process_models/templates directory inside itself and,
+            # since nats-consumer doesn't do the same, the two would stop
+            # seeing each other's files entirely.
+            # Mount path MUST match backend.bpmnSpecAbsoluteDir/
+            # templates.storageDir exactly (both /app/process_models and
+            # /app/templates by default) - the app reads/writes at
+            # whatever those config values say, with zero awareness of
+            # where any volume happens to be mounted. A mismatch here
+            # doesn't error - it just means the app keeps using its own
+            # ephemeral local directory while the actual EFS-backed mount
+            # sits unused at a path nothing ever touches. Also matches the
+            # ECS reference deployment's own container paths exactly
+            # (confirmed against its task definition).
+            - name: process-models
+              mountPath: /app/process_models
+            - name: templates
+              mountPath: /app/templates
             {{- if .Values.extraVolumeMounts }}
             {{- include "common.tplvalues.render" (dict "value" .Values.extraVolumeMounts "context" $) | nindent 12 }}
-            {{- end }}
-            {{- if .Values.sidecars }}
-            {{- include "common.tplvalues.render" ( dict "value" .Values.sidecars "context" $) | nindent 8 }}
             {{- end }}
         - name: nginx
           {{- if .Values.containerSecurityContext.enabled }}
@@ -385,12 +428,9 @@ spec:
               subPath: nginx.conf
             - name: nginx-cache
               mountPath: /var/cache/nginx
-            - name: process_models
-              mountPath: /app/data/process_models
-              subPath: process_models            
-            - name: templates
-              mountPath: /app/data/templates
-              subPath: templates
+        {{- if .Values.sidecars }}
+        {{- include "common.tplvalues.render" ( dict "value" .Values.sidecars "context" $) | nindent 8 }}
+        {{- end }}
       volumes:
       - name: nginx-cache
         emptyDir: {}  
@@ -398,12 +438,14 @@ spec:
         configMap:
           name: m8flow-backend-nginx-config
       {{- if not .Values.processModels.persistence.enabled }}
-      - name: process_models
+      - name: process-models
         emptyDir: {}
       {{- else if .Values.processModels.persistence.existingClaim }}
-      - name: process_models
+      - name: process-models
         persistentVolumeClaim:
           claimName: {{ printf "%s" (tpl .Values.processModels.persistence.existingClaim .) }}
+      {{- else }}
+        {{ fail "processModels.persistence.existingClaim is required when processModels.persistence.enabled=true (e.g. m8flow-demo-process-models) - dynamic provisioning is not supported here (this is a Deployment, not a StatefulSet). See docs/operations-guide.md §8." }}
       {{- end }}
       {{- if not .Values.templates.persistence.enabled }}
       - name: templates
@@ -412,56 +454,10 @@ spec:
       - name: templates
         persistentVolumeClaim:
           claimName: {{ printf "%s" (tpl .Values.templates.persistence.existingClaim .) }}
-      {{- end }}            
+      {{- else }}
+        {{ fail "templates.persistence.existingClaim is required when templates.persistence.enabled=true (e.g. m8flow-demo-templates) - dynamic provisioning is not supported here (this is a Deployment, not a StatefulSet). See docs/operations-guide.md §8." }}
+      {{- end }}
         {{- if .Values.extraVolumes }}
         {{- include "common.tplvalues.render" (dict "value" .Values.extraVolumes "context" $) | nindent 6 }}
         {{- end }}
       restartPolicy: Always
-  {{- if or (and .Values.templates.persistence.enabled (not .Values.templates.persistence.existingClaim)) (and .Values.processModels.persistence.enabled (not .Values.processModels.persistence.existingClaim)) }}
-  volumeClaimTemplates:
-    {{- if and .Values.templates.persistence.enabled (not .Values.templates.persistence.existingClaim) }}
-    - apiVersion: v1
-      kind: PersistentVolumeClaim
-      metadata:
-        name: templates
-        {{- if .Values.templates.persistence.annotations }}
-        annotations: {{- include "common.tplvalues.render" (dict "value" .Values.templates.persistence.annotations "context" $) | nindent 10 }}
-        {{- end }}
-        {{- if .Values.templates.labels }}
-        labels: {{- include "common.tplvalues.render" (dict "value" .Values.templates.labels "context" $) | nindent 10 }}
-        {{- end }}
-      spec:
-        accessModes:
-        {{- range .Values.templates.persistence.accessModes }}
-          - {{ . | quote }}
-        {{- end }}
-        resources:
-          requests:
-            storage: {{ .Values.templates.persistence.size | quote }}
-        {{- include "common.storage.class" (dict "persistence" .Values.templates.persistence "global" .Values.global) | nindent 8 }}
-        {{- if .Values.templates.persistence.selector }}
-        selector: {{- include "common.tplvalues.render" (dict "value" .Values.templates.persistence.selector "context" $) | nindent 10 }}
-        {{- end -}}
-    {{- end }}
-    {{- if and .Values.processModels.persistence.enabled (not .Values.processModels.persistence.existingClaim) }}
-    - apiVersion: v1
-      kind: PersistentVolumeClaim
-      metadata:
-        name: process_models
-        {{- if .Values.processModels.persistence.annotations }}
-        annotations: {{- include "common.tplvalues.render" (dict "value" .Values.processModels.persistence.annotations "context" $) | nindent 10 }}
-        {{- end }}
-      spec:
-        accessModes:
-        {{- range .Values.processModels.persistence.accessModes }}
-          - {{ . | quote }}
-        {{- end }}
-        resources:
-          requests:
-            storage: {{ .Values.processModels.persistence.size | quote }}
-        {{- include "common.storage.class" (dict "persistence" .Values.processModels.persistence "global" .Values.global) | nindent 8 }}
-        {{- if .Values.processModels.persistence.selector }}
-        selector: {{- include "common.tplvalues.render" (dict "value" .Values.processModels.persistence.selector "context" $) | nindent 10 }}
-        {{- end -}}
-    {{- end }}
-  {{- end }}

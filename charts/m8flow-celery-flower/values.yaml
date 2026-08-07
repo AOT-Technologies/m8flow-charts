@@ -4,15 +4,16 @@ image:
   repository: m8flow/m8flow-backend
   pullPolicy: Always
   # Overrides the image tag whose default is the chart appVersion.
-  tag: "1.0.2-rc"
+  # MUST match m8flow-backend's tag — see the comment there. All
+  # m8flow-backend-image consumers share one DB/Alembic migration chain.
+  tag: "1.0.6-rc"
     ## Optionally specify an array of imagePullSecrets (secrets must be manually created in the namespace)
   ## ref: https://kubernetes.io/docs/tasks/configure-pod-container/pull-image-private-registry/
   ## Example:
   ## pullSecrets:
   ##   - myRegistryKeySecretName
   ##
-  pullSecrets:
-    - ""
+  pullSecrets: []
 ## @param nameOverride String to partially override common.names.fullname
 ##
 nameOverride: ""
@@ -180,7 +181,10 @@ automountServiceAccountToken: true
 ##   - name: FOO
 ##     value: "bar"
 ##
-extraEnvVars: []
+extraEnvVars:
+  # See charts/m8flow-backend/values.yaml for why this is needed.
+  - name: M8FLOW_BACKEND_USE_UV
+    value: "false"
 ## @param extraEnvVarsCM Name of existing ConfigMap containing extra env vars
 ##
 extraEnvVarsCM: ""
@@ -261,7 +265,14 @@ ingress:
   hostname: m8flow-celery-flower.local
   ## @param ingress.path [string] Default path for the ingress record (evaluated as template)
   ##
-  path: "/flower"
+  # MUST have the /* wildcard with pathType: ImplementationSpecific (this
+  # chart's default) - the same class of bug as m8flow-backend's old
+  # "/api" default (see operations guide §6): AWS ALB does not
+  # auto-wildcard ImplementationSpecific paths, so a bare "/flower" only
+  # ever matches that one exact path, and everything Flower actually
+  # needs (its own routes, static assets) falls through to whatever
+  # shares the ALB's catch-all rule instead.
+  path: "/flower/*"
   ## @param ingress.servicePort Backend service port to use
   ## Default is http. Alternative is https.
   ##
@@ -535,25 +546,34 @@ swUpgradeDb: "false"
 bpmnSpecAbsoluteDir: "/app/process_models"
 
 m8flowIam:
-  url: "http://keycloak:8080"
-  hostname: "keycloak"
+  url: "http://m8flow-iam:6842/"
+  hostname: "http://m8flow-iam:6842/"
+  # Was missing entirely (only adminPassword existed) - the master-realm
+  # admin password grant this component attempts at startup always 401'd
+  # with no username sent at all. Auto-detected from m8flow-iam's live
+  # Secret the same way adminPassword is, see secrets.yaml.
+  adminUser: ""
   adminPassword: ""
 
 celery:
   runningInWorker: "false"
-  brokerUrl: "redis://redis:6379/0"
-  resultBackend: "redis://redis:6379/0"
+  brokerUrl: "redis://m8flow-redis:6379/0"
+  resultBackend: "redis://m8flow-redis:6379/0"
 
   flower:
-    basicAuth: ""
+    # Auto-generated and preserved across upgrades - see templates/secrets.yaml.
+    # basicAuthUser defaults to "admin" if left empty; set
+    # basicAuthPassword to pin a specific password instead of generating one.
+    basicAuthUser: ""
+    basicAuthPassword: ""
     port: "5555"
     urlPrefix: "/flower"
 
 redis:
-  host: "redis"
+  host: "m8flow-redis"
 
 minio:
-  endpoint: "http://minio:9000"
+  endpoint: "http://m8flow-minio:9000"
 
 spiffworkflowBackendAuthConfigs:
   zero:

@@ -11,8 +11,7 @@ image:
   ## pullSecrets:
   ##   - myRegistryKeySecretName
   ##
-  pullSecrets:
-    - ""
+  pullSecrets: []
 
 ## Admin User Authentication
 auth:
@@ -220,11 +219,11 @@ existingSecret: ""
 ##    maxSurge: 25%
 ##    maxUnavailable: 25%
 ##
+## StatefulSet updateStrategy — NOT the same shape as a Deployment's. maxSurge/
+## maxUnavailable are Deployment-only and are rejected by the API for a
+## StatefulSet; the only valid rollingUpdate field here is `partition`.
 updateStrategy:
   type: RollingUpdate
-  rollingUpdate:
-    maxSurge: 25%
-    maxUnavailable: 25%
 
 ## m8flow-minio ingress parameters
 ## ref: https://kubernetes.io/docs/concepts/services-networking/ingress/
@@ -568,8 +567,7 @@ mcInitJob:
     ## pullSecrets:
     ##   - myRegistryKeySecretName
     ##
-    pullSecrets:
-      - ""
+    pullSecrets: []
   ## @param command Override default container command (useful when using custom images)
   ##
   command: []
@@ -689,8 +687,7 @@ processModelsSync:
     ## pullSecrets:
     ##   - myRegistryKeySecretName
     ##
-    pullSecrets:
-      - ""
+    pullSecrets: []
   ## @param command Override default container command (useful when using custom images)
   ##
   command: []
@@ -853,8 +850,7 @@ templateSync:
     ## pullSecrets:
     ##   - myRegistryKeySecretName
     ##
-    pullSecrets:
-      - ""
+    pullSecrets: []
   ## @param command Override default container command (useful when using custom images)
   ##
   command: []
@@ -1016,8 +1012,7 @@ fetchUpstream:
     ## pullSecrets:
     ##   - myRegistryKeySecretName
     ##
-    pullSecrets:
-      - ""
+    pullSecrets: []
   ## @param command Override default container command (useful when using custom images)
   ##
   command: []
@@ -1179,8 +1174,7 @@ smtpAttachments:
     ## pullSecrets:
     ##   - myRegistryKeySecretName
     ##
-    pullSecrets:
-      - ""
+    pullSecrets: []
   ## @param command Override default container command (useful when using custom images)
   ##
   command: []
@@ -1388,8 +1382,7 @@ slackAttachments:
     ## pullSecrets:
     ##   - myRegistryKeySecretName
     ##
-    pullSecrets:
-      - ""
+    pullSecrets: []
   ## @param command Override default container command (useful when using custom images)
   ##
   command: []

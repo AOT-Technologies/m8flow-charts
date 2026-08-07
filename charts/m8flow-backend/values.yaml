@@ -1,18 +1,42 @@
 replicaCount: 1
+## @param tenantSync.enabled Run a post-install/post-upgrade Job that syncs the seeded
+## m8flow_tenant row's id to Keycloak's actual (randomly-generated) Organization id.
+## Without this, every fresh install hits "401 invalid_tenant" on first real
+## login - see docs/operations-guide.md §4b/§6/§7 for the full explanation.
+## Idempotent and safe to leave on for every upgrade: it's a no-op once synced.
+tenantSync:
+  enabled: true
+## @param masterAdminClientSync.enabled Run a post-install/post-upgrade Job that
+## creates/updates the OIDC client "Platform admin sign in" authenticates as
+## (spiffworkflow.authConfigs.one.clientId) in Keycloak's master realm, with
+## redirectUris matching this environment's real domain. Without this, that
+## client never exists at all (it's only ever created by m8flow's local
+## docker-compose dev script, never in this Kubernetes deployment), so the
+## flow fails with Keycloak's "Invalid parameter: redirect_uri" error - see
+## docs/operations-guide.md §6 for the full explanation. Idempotent - safe to
+## leave on for every upgrade, it's a no-op once the client matches.
+masterAdminClientSync:
+  enabled: true
 image:
   registry: docker.io
   repository: m8flow/m8flow-backend
   pullPolicy: Always
   # Overrides the image tag whose default is the chart appVersion.
-  tag: "1.0.3-rc"
+  # MUST match the tag used by every other m8flow-backend-image consumer
+  # (m8flow-nats-consumer, m8flow-celery-worker, m8flow-celery-flower,
+  # m8flow-notification-worker) — they all run Alembic migrations against
+  # the same database/migration chain, so a mismatched tag here means the
+  # newest one to run its migration step advances `alembic_version` past
+  # what an older tag's migration scripts recognize, and it crash-loops
+  # with "Can't locate revision identified by '<rev>'" on next restart.
+  tag: "1.0.6-rc"
     ## Optionally specify an array of imagePullSecrets (secrets must be manually created in the namespace)
   ## ref: https://kubernetes.io/docs/tasks/configure-pod-container/pull-image-private-registry/
   ## Example:
   ## pullSecrets:
   ##   - myRegistryKeySecretName
   ##
-  pullSecrets:
-    - ""
+  pullSecrets: []
 ## @param nameOverride String to partially override common.names.fullname
 ##
 nameOverride: ""
@@ -176,7 +200,15 @@ automountServiceAccountToken: true
 ##   - name: FOO
 ##     value: "bar"
 ##
-extraEnvVars: []
+extraEnvVars:
+  # Works around a cgroup v2 / private cgroup namespace detection bug in
+  # run_m8flow_backend.sh's is_running_in_container() (fixed at the source
+  # in the m8flow repo as of 2026-07-27, but harmless to keep set even once
+  # a rebuilt image includes that fix). Without this, the script can wrongly
+  # run a full `uv sync` on every container start, which is both slow and
+  # can fail outright on packages needing native build deps.
+  - name: M8FLOW_BACKEND_USE_UV
+    value: "false"
 ## @param extraEnvVarsCM Name of existing ConfigMap containing extra env vars
 ##
 extraEnvVarsCM: ""
@@ -249,8 +281,16 @@ ingress:
   ##
   hostname: m8flow-backend.local
   ## @param ingress.path [string] Default path for the ingress record (evaluated as template)
+  ## With `pathType: ImplementationSpecific` (this chart's default) the AWS
+  ## ALB controller uses this string as a literal ALB rule path pattern - no
+  ## implicit wildcard like Prefix pathType gets. Without the trailing /*,
+  ## the ALB rule only matches the exact path "/api", not "/api/anything",
+  ## so every real API call falls through to the next rule (confirmed:
+  ## silently served the frontend's index.html instead of a 404 or an error,
+  ## which made this easy to miss without actually testing traffic through
+  ## an ALB end-to-end).
   ##
-  path: "/api"
+  path: "/api/*"
   ## @param ingress.servicePort Backend service port to use
   ## Default is http. Alternative is https.
   ##
@@ -564,6 +604,12 @@ processModels:
   ## @param persistence.matchExpressions matchExpressions Persistent Volume selectors
 templates:
   storageDir: /app/templates
+  # Loads the app's bundled sample template ZIPs into the DB on startup
+  # (idempotent - skips any that already exist). Never wired into this chart
+  # at all before now, so the Template Gallery was empty on every install
+  # despite the app shipping 7 real sample templates - matches the app's own
+  # sample.env default (M8FLOW_LOAD_SAMPLE_TEMPLATES=true). See §6.
+  loadSampleTemplates: true
   ## Enable persistence using Persistent Volume Claims
   ## ref: https://kubernetes.io/docs/concepts/storage/persistent-volumes/
   ##
@@ -619,15 +665,24 @@ publicBaseUrl: ""
 
 backend:
   databaseUri: ""
-  connectorProxyUrl: ""
+  # Default matches the m8flow-connector-proxy chart's own service/port (8004,
+  # not 6844 - a stale/wrong port previously hardcoded in a sibling chart's
+  # default, see §6). Empty here (rather than a safe default) silently
+  # degrades to "No connectors are available" in the UI - ServiceTaskService
+  # swallows the connection failure and returns an empty list, not an error.
+  connectorProxyUrl: "http://m8flow-connector-proxy:8004"
   openIdServerUrl: ""
   openIdClientId: ""
   openIdClientSecretKey: ""
   openIdIsAuthorityForUserGroups: true
 
   celeryEnabled: true
-  celeryBrokerUrl: ""
-  celeryResultBackend: ""
+  # Empty here means the Celery client library falls back to its own default
+  # (redis://localhost:6379), which nothing listens on in this cluster -
+  # surfaces as "OperationalError: Error 111 connecting to localhost:6379"
+  # the moment a process is actually started, not at deploy/health-check time.
+  celeryBrokerUrl: "redis://m8flow-redis:6379/0"
+  celeryResultBackend: "redis://m8flow-redis:6379/0"
 
   runningInCeleryWorker: false
 
@@ -655,9 +710,18 @@ keycloak:
   hostname: ""
   adminUser: ""
   adminPassword: ""
+  # The master-realm "Platform admin sign in" account (not the Keycloak
+  # bootstrap admin above) - auto-detected from m8flow-iam's own Secret the
+  # same way adminUser/adminPassword are, if not set explicitly. Used only by
+  # masterAdminClientSync to grant this account the app's own "super-admin"
+  # realm role (see docs/operations-guide.md §6) - never used for login itself.
+  superAdminUser: ""
 
 redis:
-  host: ""
+  # Default matches the m8flow-redis chart's own release/service name in
+  # this repo's standard deployment order - override only if you installed
+  # it under a different release name.
+  host: "m8flow-redis"
 
 nats:
   enabled: true
@@ -673,7 +737,10 @@ flask:
 
 
 minio:
-  endpoint: http://minio:9000
+  # Default matches the m8flow-minio chart's own release/service name in
+  # this repo's standard deployment order ("minio" does not exist and
+  # silently fails all attachment/template storage calls).
+  endpoint: http://m8flow-minio:9000
 
 spiffworkflow:
   backendUrl: ""
@@ -683,6 +750,9 @@ spiffworkflow:
   authConfigs:
     zero:
       identifier: m8flow
+      # Display label only (SPIFFWORKFLOW_BACKEND_AUTH_CONFIGS__0__label) -
+      # was missing from this chart entirely, per the app's own sample.env.
+      label: "M8Flow Realm"
       uri: ""
       internalUri: ""
       clientId: ""
@@ -690,8 +760,23 @@ spiffworkflow:
 
     one:
       identifier: master
+      # Same as zero.label above.
+      label: "Master"
       uri: ""
       internalUri: ""
-      clientId: ""
+      # NOT "admin-cli" (Keycloak's built-in CLI client) - that client has no
+      # redirectUris configured at all, so the browser-based "Platform admin
+      # sign in" flow (an authorization-code redirect, not a CLI token grant)
+      # fails with "Invalid parameter: redirect_uri". This value must instead
+      # match a real, confidential client that actually exists in the master
+      # realm with this environment's domain in its redirectUris - the
+      # masterAdminClientSync Job (below) creates/maintains exactly that
+      # client under this same clientId. Don't change one without the other.
+      clientId: "m8flow-backend"
+      # Auto-generated and preserved via common.secrets.passwords.manage in
+      # secrets.yaml (same pattern as celery-flower's basic-auth password) -
+      # this is a *different* Keycloak client object than the m8flow-realm
+      # one authConfigs.zero uses (same clientId string, different realm),
+      # so it needs its own independent secret, not backend.openIdClientSecretKey.
       clientSecret: ""
   

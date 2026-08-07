@@ -1,4 +1,18 @@
 {{/*
+Return the proper m8flow-iam image name
+*/}}
+{{- define "m8flow-iam.image" -}}
+{{ include "common.images.image" (dict "imageRoot" .Values.image "global" .Values.global) }}
+{{- end -}}
+
+{{/*
+Return the proper Docker Image Registry Secret Names
+*/}}
+{{- define "m8flow-iam.imagePullSecrets" -}}
+{{- include "common.images.renderPullSecrets" (dict "images" (list .Values.image) "context" $) -}}
+{{- end -}}
+
+{{/*
 Expand the name of the chart.
 */}}
 {{- define "m8flow-iam.name" -}}

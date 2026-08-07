@@ -12,6 +12,16 @@ data:
   nginx.conf: |
     events { worker_connections 1024; }
     http {
+      # Modest headroom above nginx's stock default (client_header_buffer_size
+      # 1k, large_client_header_buffers 4x8k) for real logged-in browsers'
+      # Cookie headers (Keycloak session cookies on the shared
+      # demo.m8flow.ai domain). Preemptive here, not root-caused the same
+      # way - see m8flow-nats-ui's proxy-config.yaml for the fuller story:
+      # a live 431 there turned out to actually be nats-nui's own upstream
+      # header limit, not nginx's, so don't assume this alone would fix an
+      # identical 431 here without checking the upstream first.
+      client_header_buffer_size 8k;
+      large_client_header_buffers 4 16k;
       server {
         client_max_body_size {{ .Values.maxSizePayload }};
         listen {{ .Values.ingress.servicePort }};
@@ -23,7 +33,16 @@ data:
           proxy_set_header Host $http_host;
           proxy_set_header X-Real-IP $remote_addr;
           proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-          proxy_set_header X-Forwarded-Proto $scheme;
+          # Preserve the ALB's own X-Forwarded-Proto (always "https" here,
+          # since ACM/TLS terminates at the ALB) rather than overwriting it
+          # with $scheme, which is this nginx sidecar's OWN local connection
+          # scheme — always plain "http", since ALB-to-pod traffic isn't
+          # TLS. Clobbering it with $scheme made Flask/Werkzeug's proxy-aware
+          # URL building (preferredUrlScheme/ProxyFix) construct http://
+          # URLs downstream — visibly broke the OAuth login redirect_uri
+          # (rendered as "http://<host>:443/..." — the wrong scheme paired
+          # with the ALB's forwarded HTTPS listener port).
+          proxy_set_header X-Forwarded-Proto $http_x_forwarded_proto;
           proxy_set_header SCRIPT_NAME /webapi;
           proxy_pass http://localhost:{{ .Values.containerPorts.http }};
         }

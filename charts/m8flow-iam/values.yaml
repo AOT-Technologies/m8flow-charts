@@ -86,8 +86,12 @@ usePasswordFiles: true
 ##
 image:
   registry: docker.io
-  repository: m8flow/keycloak
-  tag: 26.3.3-debian-12-r0
+  # The real image is m8flow's own custom-built Keycloak (custom entrypoint,
+  # m8flow theme, realm import, mapper SPIs) — not a generic upstream/Bitnami
+  # Keycloak image. The previous defaults here ("m8flow/keycloak" at a
+  # generic Bitnami-style tag) don't exist and would fail to pull.
+  repository: m8flow/m8flow-keycloak
+  tag: 1.0.6-rc
   digest: ""
   ## Specify a imagePullPolicy
   ## ref: https://kubernetes.io/docs/concepts/containers/images/#pre-pulled-images
@@ -110,18 +114,41 @@ auth:
   ## @param auth.adminPassword Keycloak administrator password for the new user
   ##
   adminPassword: ""
+  ## @param auth.superAdminUser Username for the permanent super-admin account
+  ## the custom entrypoint creates in the master realm.
+  ## @param auth.superAdminPassword Password for that account. If left
+  ## empty, the entrypoint script (docker/keycloak-entrypoint.sh in the
+  ## m8flow repo) falls back to the literal string "super-admin" for BOTH
+  ## username and password when KEYCLOAK_SUPER_ADMIN_USER/_PASSWORD are
+  ## unset - a real, live weak-credential risk if you don't set this.
+  ##
+  superAdminUser: ""
+  superAdminPassword: ""
 
 ## @param proxyHeaders Set Keycloak proxy headers
+## Required - Keycloak rejects an empty value outright ("Expected values
+## are: forwarded, xforwarded"). xforwarded matches the AWS ALB / typical
+## ingress-controller convention (X-Forwarded-* headers).
 ##
-proxyHeaders: ""
+proxyHeaders: "xforwarded"
 ## @param hostnameStrict Disables dynamically resolving the hostname from request headers (ignored if ingress.enabled is false).
 ## Should always be set to true in production, unless your reverse proxy overwrites the Host header.
 ## If enabled, the ingress.hostname option needs to be specified.
 ##
-hostnameStrict: false
+## MUST be true behind the ALB: ALB does not send an X-Forwarded-Port header,
+## so with this false, Keycloak dynamically resolves its own advertised
+## hostname AND falls back to its internal container port (6842) instead of
+## 443, producing broken https://<host>:6842/... URLs in OIDC redirects that
+## the browser cannot reach. Setting true forces Keycloak to use KC_HOSTNAME
+## (ingress.hostname) verbatim, at the standard 443/https implied by KC_PROXY=edge.
+hostnameStrict: true
 ## @param httpEnabled Force enabling HTTP endpoint (by default is only enabled if TLS is disabled)
 ##
-httpEnabled: false
+## MUST be true with proxy: edge (this chart's default) - TLS terminates at
+## the ALB, so Keycloak itself only ever receives plain HTTP inside the
+## cluster. Leaving this false makes Keycloak refuse to bind at all behind
+## a TLS-terminating proxy, and the pod never becomes ready.
+httpEnabled: true
 ## @param httpRelativePath Set the path relative to '/' for serving resources
 ##
 httpRelativePath: "/"
@@ -151,8 +178,14 @@ initdbScriptsConfigMap: ""
 ##
 command: []
 ## @param args Override default container args (useful when using custom images)
+## Required: the custom m8flow-keycloak image's entrypoint script forwards
+## its own "$@" straight to `kc.sh "$@"` - with no args at all (this chart's
+## previous default), kc.sh just prints usage and never actually starts the
+## server, and the container hangs "Running" but never becomes usable.
 ##
-args: []
+args:
+  - start
+  - --import-realm
 ## @param extraEnvVars Extra environment variables to be set on Keycloak container
 ## Example:
 ## extraEnvVars:
@@ -192,7 +225,12 @@ podSecurityContext:
   fsGroupChangePolicy: Always
   sysctls: []
   supplementalGroups: []
-  fsGroup: 1001
+  # The custom m8flow-keycloak image's own user is uid 1000 ("keycloak"),
+  # not Bitnami's usual 1001 - confirmed by inspecting the image directly.
+  # Files it ships (e.g. /opt/keycloak/data/import/) are owned by that uid,
+  # so a mismatched fsGroup/runAsUser here causes permission-denied errors
+  # the entrypoint script logs as non-fatal but that still break realm import.
+  fsGroup: 1000
 ## Keycloak containers' Security Context
 ## ref: https://kubernetes.io/docs/tasks/configure-pod-container/security-context/#set-the-security-context-for-a-container
 ## @param containerSecurityContext.enabled Enabled containers' Security Context
@@ -209,11 +247,17 @@ podSecurityContext:
 containerSecurityContext:
   enabled: true
   seLinuxOptions: {}
-  runAsUser: 1001
-  runAsGroup: 1001
+  runAsUser: 1000
+  runAsGroup: 1000
   runAsNonRoot: true
   privileged: false
-  readOnlyRootFilesystem: true
+  # The custom m8flow-keycloak image is built on the standard upstream
+  # Keycloak image (/opt/keycloak), not Bitnami's (/opt/bitnami/keycloak) -
+  # the readOnlyRootFilesystem + prepareWriteDirs init-container dance this
+  # chart copied from Bitnami's own Keycloak chart targets paths that don't
+  # exist in this image (confirmed by inspecting the image directly), so it
+  # would do nothing useful. Simpler to just allow a writable root fs here.
+  readOnlyRootFilesystem: false
   allowPrivilegeEscalation: false
   capabilities:
     drop: ["ALL"]
@@ -235,7 +279,22 @@ resourcesPreset: "small"
 ##     cpu: 3
 ##     memory: 1024Mi
 ##
-resources: {}
+# Was previously left empty (falling through to Bitnami's "small" preset,
+# resolved via common.resources.preset in resourcesPreset above) - made
+# explicit here to match every other chart's convention in this repo, and
+# because that preset's own template comment states it's "for basic
+# testing and not meant to be used in production". Set to the exact same
+# values the preset was already resolving to, so this is a clarity/
+# consistency fix with no change in actual behavior - revisit the numbers
+# themselves separately if real usage shows Keycloak (a JVM workload)
+# needs more than this.
+resources:
+  limits:
+    cpu: 800m
+    memory: 3Gi
+  requests:
+    cpu: 600m
+    memory: 2560Mi
 ## @section Keycloak StatefulSet parameters
 
 ## @param replicaCount Number of Keycloak replicas to deploy
@@ -386,9 +445,13 @@ service:
     enabled: true
   ## @param service.ports.http Keycloak service HTTP port
   ## @param service.ports.https Keycloak service HTTPS port
+  ## Deliberately 6842, not 8080 (the container's actual listening port,
+  ## still used as targetPort below) - every other chart in this repo
+  ## already references http://m8flow-iam:6842/ as Keycloak's address
+  ## (matching the historical docker-compose port convention).
   ##
   ports:
-    http: 8080
+    http: 6842
   ## Node ports to expose
   ## @param service.nodePorts.http Node port for HTTP
   ## @param service.nodePorts.https Node port for HTTPS
@@ -448,8 +511,15 @@ service:
 ##
 ingress:
   ## @param ingress.enabled Enable ingress record generation for Keycloak
+  ## Required for real browser-based login: the browser must be redirected
+  ## to Keycloak's own authorization endpoint directly, so it needs a URL
+  ## reachable from outside the cluster, not just the internal ClusterIP
+  ## Service. Without this, SPIFFWORKFLOW_BACKEND_AUTH_CONFIGS__0__uri has
+  ## nothing valid to point at and login fails with a 500
+  ## ("SecurityException: Disallowed protocol") before ever reaching
+  ## Keycloak - confirmed 2026-07-27.
   ##
-  enabled: false
+  enabled: true
   ## @param ingress.pathType Ingress path type
   ##
   pathType: ImplementationSpecific
@@ -469,8 +539,13 @@ ingress:
   ##
   controller: default
   ## @param ingress.path Default path for the ingress record
+  ## With pathType: ImplementationSpecific (this chart's default), AWS's ALB
+  ## controller treats this as a literal path pattern with no implicit
+  ## wildcard (same class of bug already fixed on m8flow-backend's own
+  ## ingress.path - see operations guide §6) - needs an explicit /* to match
+  ## anything under /realms, not just the literal path "/realms".
   ##
-  path: "{{ .Values.httpRelativePath }}"
+  path: "/realms/*"
   ## @param ingress.servicePort Backend service port to use
   ## Default is http. Alternative is https.
   ##
@@ -516,7 +591,37 @@ ingress:
   ##     serviceName: ssl-redirect
   ##     servicePort: use-annotation
   ##
-  extraPaths: []
+  ## Real usage here: Keycloak needs several paths beyond /realms/* (the
+  ## primary ingress.path above) reachable from the browser - /resources
+  ## (login theme assets), /admin (admin console), /robots.txt. Renders via
+  ## a plain `toYaml` (see templates/ingress.yaml), not `tpl` - template
+  ## expressions are NOT evaluated here, only literal values. "m8flow-iam"
+  ## below must match this chart's actual release name if installed under
+  ## a different one. Same ImplementationSpecific /* wildcard requirement
+  ## as ingress.path (see its own comment above).
+  ##
+  extraPaths:
+    - path: /resources/*
+      pathType: ImplementationSpecific
+      backend:
+        service:
+          name: m8flow-iam
+          port:
+            name: http
+    - path: /admin/*
+      pathType: ImplementationSpecific
+      backend:
+        service:
+          name: m8flow-iam
+          port:
+            name: http
+    - path: /robots.txt
+      pathType: ImplementationSpecific
+      backend:
+        service:
+          name: m8flow-iam
+          port:
+            name: http
   ## @param ingress.extraTls The tls configuration for additional hostnames to be covered with this ingress record.
   ## see: https://kubernetes.io/docs/concepts/services-networking/ingress/#tls
   ## extraTls:
@@ -667,8 +772,13 @@ defaultInitContainers:
   ##
   prepareWriteDirs:
     ## @param defaultInitContainers.prepareWriteDirs.enabled Enable init container that copies writable directories to an empty dir
+    ## Disabled: this chart's template calls a "keycloak.defaultInitContainers.prepareWriteDirs"
+    ## helper that was never defined (a leftover reference to Bitnami's own Keycloak chart,
+    ## which this one was originally copied from) and its emptyDir mounts target
+    ## /opt/bitnami/keycloak/* paths that don't exist in this custom image anyway
+    ## (see readOnlyRootFilesystem note above).
     ##
-    enabled: true
+    enabled: false
     ## Configure "prepare-write-dirs" init-container Security Context
     ## ref: https://kubernetes.io/docs/tasks/configure-pod-container/security-context/#set-the-security-context-for-a-container
     ## @param defaultInitContainers.prepareWriteDirs.containerSecurityContext.enabled Enabled "prepare-write-dirs" init-containers' Security Context
@@ -743,12 +853,32 @@ defaultInitContainers:
 externalDatabase:
   host: ""
   port: 5432
-  user: bn_keycloak
+  # "bn_keycloak" (Bitnami's usual convention) doesn't exist on this repo's
+  # RDS instance - only a "postgres" master user was ever created (see
+  # m8flow-deployment's RDS setup), same user backend/nats-consumer use for
+  # their own database. Override this if you actually provision a dedicated
+  # Keycloak DB role.
+  user: postgres
   database: m8flow_keycloak
   schema: public
   password: ""
   existingSecret: ""
   existingSecretUserKey: ""
   existingSecretPasswordKey: ""
+
+keycloakRealm: "m8flow"
+
+# Read by the custom entrypoint to set OAuth/logout redirect URIs - see
+# templates/configmap.yaml for detail. Set both to the real public URL
+# frontend/backend are actually reached at once one exists (e.g.
+# https://demo.m8flow.ai for both, since they share one ALB/domain here).
+m8flowBackendUrl: ""
+m8flowBackendUrlForFrontend: ""
+
+redis:
+  host: ""
+
+minio:
+  endpoint: "http://m8flow-minio:9000"
   annotations: {}
   extraParams: ""

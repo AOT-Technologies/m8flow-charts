@@ -1,0 +1,17 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "common.names.fullname" . }}
+  namespace: {{ include "common.names.namespace" . | quote }}
+  labels: {{- include "common.labels.standard" ( dict "customLabels" .Values.commonLabels "context" $ ) | nindent 4 }}
+    app.kubernetes.io/component: m8flow-n8n
+  {{- if .Values.commonAnnotations }}
+  annotations: {{- include "common.tplvalues.render" ( dict "value" .Values.commonAnnotations "context" $ ) | nindent 4 }}
+  {{- end }}
+data:
+  N8N_RUNNERS_ENABLED: {{ .Values.n8n.runnersEnabled | quote }}
+  N8N_ENFORCE_SETTINGS_FILE_PERMISSIONS: {{ .Values.n8n.enforceSettingsFilePermissions | quote }}
+  N8N_PROXY_HOPS: {{ .Values.n8n.proxyHops | quote }}
+  N8N_HOST: {{ required "n8n.host is required (e.g. n8n.demo.m8flow.ai) - without it n8n assumes localhost, and the editor UI's own REST/telemetry calls fail with net::ERR_CONNECTION_REFUSED in the browser" .Values.n8n.host | quote }}
+  N8N_PROTOCOL: {{ .Values.n8n.protocol | quote }}
+  WEBHOOK_URL: {{ required "n8n.webhookUrl is required (e.g. https://n8n.demo.m8flow.ai/) - this is what actually controls the editor UI's own computed base URL, not just webhooks despite the name" .Values.n8n.webhookUrl | quote }}

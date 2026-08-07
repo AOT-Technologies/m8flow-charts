@@ -7,7 +7,7 @@ metadata:
   labels: {{- include "common.labels.standard" ( dict "customLabels" .Values.commonLabels "context" $ ) | nindent 4 }}
     app.kubernetes.io/part-of: m8flow-minio
     app.kubernetes.io/component: mc-init-job
-  {{- $defaultAnnotations := dict "helm.sh/hook" "pre-upgrade" "helm.sh/hook-delete-policy" "hook-succeeded" }}
+  {{- $defaultAnnotations := dict "helm.sh/hook" "post-install,pre-upgrade" "helm.sh/hook-delete-policy" "hook-succeeded" }}
   {{- $annotations := include "common.tplvalues.merge" ( dict "values" ( list .Values.mcInitJob.annotations .Values.commonAnnotations $defaultAnnotations ) "context" . ) }}
   annotations: {{- include "common.tplvalues.render" ( dict "value" $annotations "context" $ ) | nindent 4 }}
 spec:
@@ -51,6 +51,21 @@ spec:
           args: {{- include "common.tplvalues.render" (dict "value" .Values.mcInitJob.args "context" $) | nindent 12 }}
           {{- end }}
           env:
+            # Wired here, not left to extraEnvVars — this job only ever
+            # needs to reach the MinIO deployed by this same chart release,
+            # so there's no real "external config" for a user to supply.
+            - name: MINIO_ROOT_USER
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "common.names.fullname" . }}
+                  key: MINIO_ROOT_USER
+            - name: MINIO_ROOT_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "common.names.fullname" . }}
+                  key: MINIO_ROOT_PASSWORD
+            - name: MINIO_SERVICE_URL
+              value: "http://{{ include "common.names.fullname" . }}:{{ .Values.containerPorts.http }}"
             {{- if .Values.mcInitJob.extraEnvVars }}
             {{- include "common.tplvalues.render" (dict "value" .Values.mcInitJob.extraEnvVars "context" $) | nindent 12 }}
             {{- end }}

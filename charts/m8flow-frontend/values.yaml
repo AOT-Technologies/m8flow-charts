@@ -4,15 +4,14 @@ image:
   repository: m8flow/m8flow-frontend
   pullPolicy: Always
   # Overrides the image tag whose default is the chart appVersion.
-  tag: "1.0.3-rc"
+  tag: "1.0.6-rc"
     ## Optionally specify an array of imagePullSecrets (secrets must be manually created in the namespace)
   ## ref: https://kubernetes.io/docs/tasks/configure-pod-container/pull-image-private-registry/
   ## Example:
   ## pullSecrets:
   ##   - myRegistryKeySecretName
   ##
-  pullSecrets:
-    - ""
+  pullSecrets: []
 ## @param nameOverride String to partially override common.names.fullname
 ##
 nameOverride: ""
@@ -550,8 +549,39 @@ autoscaling:
           periodSeconds: 300
 appRoutingStrategy: "path_based"
 
-backendBaseUrl: "https://qa.m8flow.ai/api/v1.0"
+# Relative path, not an absolute URL: frontend and backend are served from
+# the SAME domain via the shared ALB's path-based routing (/api/* -> backend,
+# /* -> frontend), so this works for any domain with no per-environment
+# override needed. The previous default hardcoded the old QA ECS
+# environment's domain (https://qa.m8flow.ai/...), so a fresh install here
+# would silently call QA's backend instead of its own, unless overridden.
+backendBaseUrl: "/api/v1.0"
 
 multiTenantOn: "true"
 
 spiffWorkflowFrontendInternalPort: 8080
+
+# Browser-reachable URLs embedded in the super-admin UI so users can find
+# and click through to these features from inside the app itself, instead
+# of needing to be told the URL out-of-band. These MUST be wired here, on
+# the frontend chart - not m8flow-backend. The frontend container's own
+# entrypoint (m8flow_frontend_entrypoint.sh in the app repo) reads these
+# exact env var names from its own pod's environment at container startup
+# and injects them into window.spiffworkflowFrontendJsenv inside index.html;
+# nothing on the backend side is ever consulted for these three values.
+# (Wiring these onto m8flow-backend's env, as a previous pass did, silently
+# does nothing - the backend never reads these vars at all.) Each is
+# optional per the app's own convention: leaving one empty hides that UI
+# section/page entirely rather than showing a broken link, so it's safe to
+# leave unset for any feature not actually exposed in a given environment
+# (e.g. natsUiUrl below, deliberately left empty - m8flow-nats-ui has no
+# external ingress in this deployment, see operations guide §12). If
+# BOTH the runtime env var here AND its VITE_-prefixed build-time
+# equivalent are unset, the frontend image falls back to a baked-in dev
+# default (celeryFlowerUrl defaults to "http://localhost:6850" - the exact
+# cause of the "localhost refused to connect" bug when this block was
+# missing entirely).
+adminUiLinks:
+  natsUiUrl: ""
+  mcpServerUrl: ""
+  celeryFlowerUrl: ""

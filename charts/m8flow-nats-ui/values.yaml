@@ -11,8 +11,7 @@ image:
   ## pullSecrets:
   ##   - myRegistryKeySecretName
   ##
-  pullSecrets:
-    - ""
+  pullSecrets: []
 ## @param nameOverride String to partially override common.names.fullname
 ##
 nameOverride: ""
@@ -196,9 +195,42 @@ extraVolumes: {}
 extraVolumeMounts: {}
 ## sidecars configuration
 sidecars: {}
-ExtraContainer: {}
-  ## nginx configuration for sidecar 
-## @param auth.existingSecret Existing secret containing password,username,dbname and 
+## nginx sidecar image - fronts nats-nui with HTTP basic auth (nats-nui has
+## no built-in auth of its own, unlike m8flow-celery-flower's Flower app,
+## which has a --basic-auth flag). Same image already used for the
+## backend/celery-flower nginx sidecars in this repo.
+ExtraContainer:
+  image:
+    registry: docker.io
+    repository: nginxinc/nginx-unprivileged
+    pullPolicy: Always
+    tag: "latest"
+## @param htpasswdImage Image used by the initContainer that generates the
+## nginx sidecar's htpasswd file at pod startup (needs the `htpasswd`
+## binary - not something Helm's own template functions can produce, no
+## native bcrypt/crypt hash support in Sprig).
+##
+htpasswdImage:
+  registry: docker.io
+  repository: httpd
+  pullPolicy: Always
+  tag: "2.4-alpine"
+## Basic auth in front of the NATS UI - required before exposing this
+## externally at all (see operations guide §6/§12: nats-nui has no
+## authentication of its own, and can browse/publish to JetStream streams,
+## not just read them).
+##
+auth:
+  ## @param auth.username Basic auth username
+  ##
+  username: "admin"
+  ## @param auth.password Basic auth password - auto-generated and preserved
+  ## across upgrades if left empty (same common.secrets.passwords.manage
+  ## pattern as m8flow-celery-flower's basic auth), matching this repo's
+  ## general secrets convention (see operations guide §4).
+  ##
+  password: ""
+## @param auth.existingSecret Existing secret containing password,username,dbname and
   ##
 existingSecret: ""
 ## @param updateStrategy.type Set up update strategy for m8flow-nats-ui installation.
@@ -230,8 +262,12 @@ ingress:
   ##
   ingressClassName: ""
   ## @param ingress.pathType Ingress path type
+  ## ImplementationSpecific + the /* wildcard below, same reason as
+  ## m8flow-celery-flower's/m8flow-backend's identical note (operations
+  ## guide §6) - AWS ALB does not auto-wildcard ImplementationSpecific
+  ## paths.
   ##
-  pathType: Prefix
+  pathType: ImplementationSpecific
   ## @param ingress.apiVersion Force Ingress API version (automatically detected if not set)
   ##
   apiVersion: ""
@@ -241,15 +277,20 @@ ingress:
   ##
   controller: default
   ## @param ingress.hostname Default host for the ingress record (evaluated as template)
+  ## On the shared ALB (same domain as backend/frontend/celery-flower/mcp-
+  ## server-service), not its own dedicated one - set this to the shared
+  ## $DOMAIN at install time (operations guide §5).
   ##
   hostname: m8flow-nats-ui.local
   ## @param ingress.path [string] Default path for the ingress record (evaluated as template)
   ##
-  path: "/"
+  path: "/nats-ui/*"
   ## @param ingress.servicePort Backend service port to use
-  ## Default is http. Alternative is https.
+  ## Points at the nginx sidecar's basic-auth-protected port, NOT nats-nui's
+  ## own raw port (31311, still reachable in-cluster/via port-forward, but
+  ## no longer what external ingress traffic hits).
   ##
-  servicePort: 31311
+  servicePort: 8080
   ## @param ingress.annotations [object] Additional annotations for the Ingress resource. To enable certificate autogeneration, place here your cert-manager annotations.
   ## Use this parameter to set the required annotations for cert-manager, see
   ## ref: https://cert-manager.io/docs/usage/ingress/#supported-annotations
@@ -397,6 +438,10 @@ service:
       port: 31311
       targetPort: http
       protocol: TCP
+    - name: proxy
+      port: 8080
+      targetPort: proxy
+      protocol: TCP
       ## - name: system
       ##   port: 1764
       ##
@@ -447,6 +492,7 @@ maxSizePayload: 50M
 
 containerPorts:
   http: 31311
+  proxy: 8080
 
 ## m8flow-nats-ui Autoscaling configuration
 ## ref: https://kubernetes.io/docs/tasks/run-application/horizontal-pod-autoscale/
