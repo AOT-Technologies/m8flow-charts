@@ -40,7 +40,6 @@ jobs:
             | grep '^charts/' \
             | cut -d'/' -f2 \
             | sort -u \
-            | grep -v '^common$' \
             | grep -v '^\.' \
             | jq -R -s -c 'split("\n") | map(select(length > 0))')
 
@@ -114,7 +113,7 @@ jobs:
       - name: Update Helm dependencies
         if: steps.check-release.outputs.exists == 'false'
         run: |
-          helm dependency update "charts/${{ matrix.chart }}"
+          helm dependency update "charts/${{ matrix.chart }}" || true
 
       - name: Package chart
         if: steps.check-release.outputs.exists == 'false'
@@ -156,6 +155,23 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Log in to Docker Hub (common chart only)
+        if: matrix.chart == 'common' && steps.check-release.outputs.exists == 'false'
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME || secrets.DOCKER_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN || secrets.DOCKER_PASSWORD }}
+
+      - name: Push common chart to Docker Hub OCI Registry
+        if: matrix.chart == 'common' && steps.check-release.outputs.exists == 'false'
+        run: |
+          CHART_NAME="${{ steps.chart-info.outputs.name }}"
+          CHART_VERSION="${{ steps.chart-info.outputs.version }}"
+          PACKAGE_FILE=".release-packages/${CHART_NAME}-${CHART_VERSION}.tgz"
+
+          echo "Pushing $PACKAGE_FILE to oci://registry-1.docker.io/m8flow..."
+          helm push "$PACKAGE_FILE" oci://registry-1.docker.io/m8flow
+
       - name: Summary
         run: |
           TAG="${{ steps.chart-info.outputs.tag }}"
@@ -163,6 +179,9 @@ jobs:
             echo "⏭️ **$TAG** — release already existed, skipped." >> "$GITHUB_STEP_SUMMARY"
           else
             echo "✅ **$TAG** — released successfully!" >> "$GITHUB_STEP_SUMMARY"
+            if [ "${{ matrix.chart }}" = "common" ]; then
+              echo "🐳 Pushed common chart to Docker Hub OCI registry (oci://registry-1.docker.io/m8flow/common)" >> "$GITHUB_STEP_SUMMARY"
+            fi
             echo "" >> "$GITHUB_STEP_SUMMARY"
             echo "📦 [View Release](https://github.com/${{ github.repository }}/releases/tag/$TAG)" >> "$GITHUB_STEP_SUMMARY"
           fi
