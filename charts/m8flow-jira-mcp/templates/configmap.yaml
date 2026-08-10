@@ -1,0 +1,19 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "common.names.fullname" . }}
+  namespace: {{ include "common.names.namespace" . | quote }}
+  labels: {{- include "common.labels.standard" ( dict "customLabels" .Values.commonLabels "context" $ ) | nindent 4 }}
+    app.kubernetes.io/component: m8flow-jira-mcp
+  {{- if .Values.commonAnnotations }}
+  annotations: {{- include "common.tplvalues.render" ( dict "value" .Values.commonAnnotations "context" $ ) | nindent 4 }}
+  {{- end }}
+data:
+  HOST: {{ .Values.jira.host | quote }}
+  PORT: {{ .Values.containerPorts.http | quote }}
+  TRANSPORT: {{ .Values.jira.transport | quote }}
+  MCP_LOGGING_STDOUT: {{ .Values.jira.loggingStdout | quote }}
+
+  JIRA_URL: {{ required "jira.url is required (e.g. https://<your-org>.atlassian.net)" .Values.jira.url | quote }}
+  JIRA_USERNAME: {{ required "jira.username is required (the Jira account email used for API auth)" .Values.jira.username | quote }}
+  JIRA_SSL_VERIFY: {{ .Values.jira.sslVerify | quote }}

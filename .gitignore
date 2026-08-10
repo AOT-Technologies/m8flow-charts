@@ -1,0 +1,8 @@
+*.tgz
+/.idea/*
+.vscode
+.DS_Store
+Chart.lock
+**/Chart.lock
+charts/*/tmpcharts/
+.release-packages/

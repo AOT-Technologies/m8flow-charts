@@ -1,0 +1,142 @@
+{{- if .Values.templateSync.enabled }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ printf "%s-templates-sync" (include "common.names.fullname" .) | trunc 63 | trimSuffix "-" }}
+  namespace: {{ include "common.names.namespace" . | quote }}
+  labels: {{- include "common.labels.standard" ( dict "customLabels" .Values.commonLabels "context" $ ) | nindent 4 }}
+    app.kubernetes.io/part-of: m8flow-minio
+    app.kubernetes.io/component: templates-sync
+  {{- $defaultAnnotations := dict "helm.sh/hook" "post-install,pre-upgrade" "helm.sh/hook-delete-policy" "hook-succeeded" }}
+  {{- $annotations := include "common.tplvalues.merge" ( dict "values" ( list .Values.templateSync.annotations .Values.commonAnnotations $defaultAnnotations ) "context" . ) }}
+  annotations: {{- include "common.tplvalues.render" ( dict "value" $annotations "context" $ ) | nindent 4 }}
+spec:
+  backoffLimit: {{ .Values.templateSync.backoffLimit }}
+  template:
+    metadata:
+      {{- $podLabels := include "common.tplvalues.merge" ( dict "values" ( list .Values.templateSync.podLabels .Values.commonLabels ) "context" . ) }}
+      labels: {{- include "common.labels.standard" ( dict "customLabels" $podLabels "context" $ ) | nindent 8 }}
+        app.kubernetes.io/part-of: m8flow-minio
+        app.kubernetes.io/component: templates-sync
+      {{- if .Values.templateSync.podAnnotations }}
+      annotations: {{- include "common.tplvalues.render" (dict "value" .Values.templateSync.podAnnotations "context" $) | nindent 8 }}
+      {{- end }}
+    spec:
+      {{- include "templateSync.imagePullSecrets" . | nindent 6 }}
+      restartPolicy: OnFailure
+      {{- if .Values.templateSync.podSecurityContext.enabled }}
+      securityContext: {{- include "common.compatibility.renderSecurityContext" (dict "secContext" .Values.templateSync.podSecurityContext "context" $) | nindent 8 }}
+      {{- end }}
+      automountServiceAccountToken: {{ .Values.templateSync.automountServiceAccountToken }}
+      {{- if .Values.templateSync.hostAliases }}
+      hostAliases: {{- include "common.tplvalues.render" (dict "value" .Values.templateSync.hostAliases "context" $) | nindent 8 }}
+      {{- end }}
+      initContainers:
+        {{- if .Values.templateSync.initContainers }}
+        {{- include "common.tplvalues.render" (dict "value" .Values.templateSync.initContainers "context" $) | nindent 8 }}
+        {{- end }}
+      containers:
+        - name: templates-sync
+          image: {{ include "m8flow-minio.templateSync.image" . }}
+          imagePullPolicy: {{ .Values.templateSync.image.pullPolicy }}
+          {{- if .Values.templateSync.command }}
+          command: {{- include "common.tplvalues.render" (dict "value" .Values.templateSync.command "context" $) | nindent 12 }}
+          {{- else }}
+          command:
+            - /bin/sh
+            - -c
+            - /templates_sync.sh
+          {{- end }}
+          {{- if .Values.templateSync.args }}
+          args: {{- include "common.tplvalues.render" (dict "value" .Values.templateSync.args "context" $) | nindent 12 }}
+          {{- end }}
+          env:
+            {{- if .Values.templateSync.extraEnvVars }}
+            {{- include "common.tplvalues.render" (dict "value" .Values.templateSync.extraEnvVars "context" $) | nindent 12 }}
+            {{- end }}
+          {{- if or .Values.templateSync.extraEnvVarsCM .Values.templateSync.extraEnvVarsSecret }}
+          envFrom:
+            {{- if .Values.templateSync.extraEnvVarsCM }}
+            - configMapRef:
+                name: {{ .Values.templateSync.extraEnvVarsCM }}
+            {{- end }}
+            {{- if .Values.templateSync.extraEnvVarsSecret }}
+            - secretRef:
+                name: {{ .Values.templateSync.extraEnvVarsSecret }}
+            {{- end }}
+          {{- end }}
+          {{- if .Values.templateSync.containerSecurityContext.enabled }}
+          securityContext: {{- include "common.compatibility.renderSecurityContext" (dict "secContext" .Values.templateSync.containerSecurityContext "context" $) | nindent 12 }}
+          {{- end }}
+          {{- if .Values.templateSync.customLivenessProbe }}
+          livenessProbe: {{- include "common.tplvalues.render" (dict "value" .Values.templateSync.customLivenessProbe "context" $) | nindent 12 }}
+          {{- end }}
+          {{- if .Values.templateSync.customReadinessProbe }}
+          readinessProbe: {{- include "common.tplvalues.render" (dict "value" .Values.templateSync.customReadinessProbe "context" $) | nindent 12 }}
+          {{- end }}
+          {{- if .Values.templateSync.customStartupProbe }}
+          startupProbe: {{- include "common.tplvalues.render" (dict "value" .Values.templateSync.customStartupProbe "context" $) | nindent 12 }}
+          {{- end }}
+          volumeMounts:
+            - name: minio-templates
+              mountPath: /cache
+              subPath: cach
+            - name: templates-sync
+              mountPath: /templates_sync.sh
+              subPath: templates_sync.sh
+              readOnly: true
+#            - name: rclone-config
+#              mountPath: /config/rclone
+#              subPath: rclone
+#              readOnly: true
+          {{- if .Values.templateSync.extraVolumeMounts }}
+            {{- include "common.tplvalues.render" (dict "value" .Values.templateSync.extraVolumeMounts "context" $) | nindent 12 }}
+          {{- end }}
+          {{- if .Values.templateSync.resources }}
+          resources: {{- toYaml .Values.templateSync.resources | nindent 12 }}
+          {{- else if ne .Values.templateSync.resourcesPreset "none" }}
+          resources: {{- include "common.resources.preset" (dict "type" .Values.templateSync.resourcesPreset) | nindent 12 }}
+          {{- end }}
+      volumes:
+        - name: templates-sync
+          configMap:
+            name: {{ printf "%s-templates-sync" (include "common.names.fullname" .) | trunc 63 | trimSuffix "-" }}
+            defaultMode: 0755
+        {{- if not .Values.templateSync.persistence.enabled }}
+        - name: minio-templates
+          emptyDir: {}
+        {{- else if .Values.templateSync.persistence.existingClaim }}
+        - name: minio-templates
+          persistentVolumeClaim:
+            claimName: {{ printf "%s" (tpl .Values.templateSync.persistence.existingClaim .) }}
+        {{- end }}         
+      {{- if .Values.templateSync.extraVolumes }}
+      {{- include "common.tplvalues.render" (dict "value" .Values.templateSync.extraVolumes "context" $) | nindent 8 }}
+      {{- end }}
+  {{- if .Values.templateSync.persistence.enabled }}
+  volumeClaimTemplates:
+    {{- if and .Values.templateSync.persistence.enabled (not .Values.templateSync.persistence.existingClaim) }}  
+    - apiVersion: v1
+      kind: PersistentVolumeClaim
+      metadata:
+        name: minio-templates
+        labels: {{- include "common.labels.matchLabels" ( dict "customLabels" .Values.commonLabels "context" $ ) | nindent 10 }}
+          app.kubernetes.io/component: m8flow-minio
+        {{- if .Values.templateSync.persistence.annotations }}
+        annotations: {{- toYaml .Values.templateSync.persistence.annotations | nindent 10 }}
+        {{- end }}
+      spec:
+        storageClassName: {{ .Values.templateSync.persistence.storageClass }}
+        accessModes:
+        {{- range .Values.templateSync.persistence.accessModes }}
+          - {{ . | quote }}
+        {{- end }}
+        resources:
+          requests:
+            storage: {{ .Values.templateSync.persistence.size | quote }}
+        {{- if .Values.templateSync.persistence.selector }}
+        selector: {{- include "common.tplvalues.render" ( dict "value" .Values.templateSync.persistence.selector "context" $) | nindent 10 }}
+        {{- end }}
+  {{- end }}
+  {{- end }}      
+{{- end }}

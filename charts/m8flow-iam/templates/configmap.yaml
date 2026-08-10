@@ -1,0 +1,52 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "common.names.fullname" . }}
+  namespace: {{ include "common.names.namespace" . | quote }}
+  labels: {{- include "common.labels.standard" (dict "customLabels" .Values.commonLabels "context" .) | nindent 4 }}
+    app.kubernetes.io/component: m8flow-iam
+    app.kubernetes.io/part-of: m8flow
+  {{- if .Values.commonAnnotations }}
+  annotations: {{- include "common.tplvalues.render" (dict "value" .Values.commonAnnotations "context" .) | nindent 4 }}
+  {{- end }}
+data:
+  # Hostname configuration
+  #
+  # MUST be a full URL (scheme + host, no port) rather than a bare hostname.
+  # A bare hostname puts Keycloak 26 into its deprecated v1 hostname-resolver
+  # compatibility mode (visible as a "Hostname v1 options [proxy] are still
+  # in use" warning in the pod logs), where hostname-strict only pins the
+  # host portion and the scheme/port are still derived per-request. Behind
+  # the ALB — which doesn't send an X-Forwarded-Port header — that fallback
+  # resolves to Keycloak's own internal container port (6842) instead of
+  # 443, so every OIDC issuer/redirect/auth URL Keycloak hands back to the
+  # browser is unreachable (https://<host>:6842/...). A full URL here
+  # switches Keycloak to its v2 hostname provider, which always advertises
+  # exactly this URL for every context, with no request-time inference.
+  KC_HOSTNAME: {{ printf "https://%s" (tpl .Values.ingress.hostname .) | quote }}
+  KC_HOSTNAME_STRICT: {{ .Values.hostnameStrict | toString | quote }}
+
+  # Reverse proxy configuration
+  KC_PROXY: {{ default "edge" .Values.proxy | quote }}
+  KC_PROXY_HEADERS: {{ .Values.proxyHeaders | quote }}
+
+  # HTTP configuration
+  KC_HTTP_ENABLED: {{ .Values.httpEnabled | toString | quote }}
+  KC_HTTP_RELATIVE_PATH: {{ .Values.httpRelativePath | quote }}
+
+  # Logging
+  KC_LOG_LEVEL: {{ default "INFO" .Values.logLevel | quote }}
+
+  KEYCLOAK_REALM: {{ .Values.keycloakRealm | quote }}
+  REDIS_HOST: {{ .Values.redis.host | quote }}
+
+  # Read by the custom entrypoint (docker/keycloak-entrypoint.sh in the
+  # m8flow repo) to set OAuth/logout redirect URIs - BACKEND_PUBLIC_URL
+  # becomes "{url}/*" for the backend client, FRONTEND_PUBLIC_URL becomes
+  # "{url}/*" for the frontend logout redirect. Both empty by default,
+  # which the script silently falls back to localhost for - only correct
+  # for local dev, silently wrong (but not erroring) once there's a real
+  # domain, unless you set these.
+  M8FLOW_BACKEND_URL: {{ .Values.m8flowBackendUrl | quote }}
+  M8FLOW_BACKEND_URL_FOR_FRONTEND: {{ .Values.m8flowBackendUrlForFrontend | quote }}
+

@@ -1,0 +1,9 @@
+apiVersion: v2
+name: m8flow-iam
+version: 1.0.0
+appVersion: "v1.0.0"
+description: Identity and Access Management (IAM) service based on Keycloak 26, providing Single Sign-On (SSO), realm authentication, multi-tenancy organization support, and RBAC authorization for m8flow.
+dependencies:
+- name: common
+  repository: oci://registry-1.docker.io/m8flow
+  version: 1.0.0

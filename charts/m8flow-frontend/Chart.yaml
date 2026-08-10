@@ -1,0 +1,13 @@
+apiVersion: v2
+name: m8flow-frontend
+description: m8flow-specific frontend layer implemented as a standalone React/Vite application. It extends the upstream UI (spiffworkflow-frontend) without modifying upstream files.
+icon: "https://raw.githubusercontent.com/AOT-Technologies/m8flow/refs/heads/main/docs/images/m8flow_logo.png"
+version: 1.0.0
+type: application
+appVersion: "v1.0.0"
+dependencies:
+- name: common
+  repository: oci://registry-1.docker.io/m8flow
+  tags:
+  - m8flow-common
+  version: 1.0.0

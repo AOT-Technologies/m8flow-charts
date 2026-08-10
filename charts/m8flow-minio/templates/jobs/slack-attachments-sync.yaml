@@ -1,0 +1,174 @@
+{{- if .Values.slackAttachments.enabled }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ printf "%s-slack-attachment-sync" (include "common.names.fullname" .) | trunc 63 | trimSuffix "-" }}
+  namespace: {{ include "common.names.namespace" . | quote }}
+  labels: {{- include "common.labels.standard" ( dict "customLabels" .Values.commonLabels "context" $ ) | nindent 4 }}
+    app.kubernetes.io/part-of: m8flow-minio
+    app.kubernetes.io/component: slack-attachments-sync
+  {{- $defaultAnnotations := dict "helm.sh/hook" "post-install,pre-upgrade" "helm.sh/hook-delete-policy" "hook-succeeded" }}
+  {{- $annotations := include "common.tplvalues.merge" ( dict "values" ( list .Values.slackAttachments.annotations .Values.commonAnnotations $defaultAnnotations ) "context" . ) }}
+  annotations: {{- include "common.tplvalues.render" ( dict "value" $annotations "context" $ ) | nindent 4 }}
+spec:
+  backoffLimit: {{ .Values.slackAttachments.backoffLimit }}
+  template:
+    metadata:
+      {{- $podLabels := include "common.tplvalues.merge" ( dict "values" ( list .Values.slackAttachments.podLabels .Values.commonLabels ) "context" . ) }}
+      labels: {{- include "common.labels.standard" ( dict "customLabels" $podLabels "context" $ ) | nindent 8 }}
+        app.kubernetes.io/part-of: m8flow-minio
+        app.kubernetes.io/component: slack-attachments-sync
+      {{- if .Values.slackAttachments.podAnnotations }}
+      annotations: {{- include "common.tplvalues.render" (dict "value" .Values.slackAttachments.podAnnotations "context" $) | nindent 8 }}
+      {{- end }}
+    spec:
+      {{- include "slackAttachments.imagePullSecrets" . | nindent 6 }}
+      restartPolicy: OnFailure
+      {{- if .Values.slackAttachments.podSecurityContext.enabled }}
+      securityContext: {{- include "common.compatibility.renderSecurityContext" (dict "secContext" .Values.slackAttachments.podSecurityContext "context" $) | nindent 8 }}
+      {{- end }}
+      automountServiceAccountToken: {{ .Values.slackAttachments.automountServiceAccountToken }}
+      {{- if .Values.slackAttachments.hostAliases }}
+      hostAliases: {{- include "common.tplvalues.render" (dict "value" .Values.slackAttachments.hostAliases "context" $) | nindent 8 }}
+      {{- end }}
+      initContainers:
+        {{- if .Values.slackAttachments.initContainers }}
+        {{- include "common.tplvalues.render" (dict "value" .Values.slackAttachments.initContainers "context" $) | nindent 8 }}
+        {{- end }}
+      containers:
+        - name: slack-attachments-sync
+          image: {{ include "m8flow-minio.slackAttachments.image" . }}
+          imagePullPolicy: {{ .Values.slackAttachments.image.pullPolicy }}
+          {{- if .Values.slackAttachments.command }}
+          command: {{- include "common.tplvalues.render" (dict "value" .Values.slackAttachments.command "context" $) | nindent 12 }}
+          {{- else }}
+          command:
+            - /bin/sh
+            - /slack_attachments_sync.sh
+            - {{ .Values.slackAttachments.userAccessDir | quote }}
+          {{- end }}
+          {{- if .Values.slackAttachments.args }}
+          args: {{- include "common.tplvalues.render" (dict "value" .Values.slackAttachments.args "context" $) | nindent 12 }}
+          {{- end }}
+          env:
+            {{- if .Values.slackAttachments.extraEnvVars }}
+            {{- include "common.tplvalues.render" (dict "value" .Values.slackAttachments.extraEnvVars "context" $) | nindent 12 }}
+            {{- end }}
+          {{- if or .Values.slackAttachments.extraEnvVarsCM .Values.slackAttachments.extraEnvVarsSecret }}
+          envFrom:
+            {{- if .Values.slackAttachments.extraEnvVarsCM }}
+            - configMapRef:
+                name: {{ .Values.slackAttachments.extraEnvVarsCM }}
+            {{- end }}
+            {{- if .Values.slackAttachments.extraEnvVarsSecret }}
+            - secretRef:
+                name: {{ .Values.slackAttachments.extraEnvVarsSecret }}
+            {{- end }}
+          {{- end }}
+          {{- if .Values.slackAttachments.containerSecurityContext.enabled }}
+          securityContext: {{- include "common.compatibility.renderSecurityContext" (dict "secContext" .Values.slackAttachments.containerSecurityContext "context" $) | nindent 12 }}
+          {{- end }}
+          {{- if .Values.slackAttachments.customLivenessProbe }}
+          livenessProbe: {{- include "common.tplvalues.render" (dict "value" .Values.slackAttachments.customLivenessProbe "context" $) | nindent 12 }}
+          {{- end }}
+          {{- if .Values.slackAttachments.customReadinessProbe }}
+          readinessProbe: {{- include "common.tplvalues.render" (dict "value" .Values.slackAttachments.customReadinessProbe "context" $) | nindent 12 }}
+          {{- end }}
+          {{- if .Values.slackAttachments.customStartupProbe }}
+          startupProbe: {{- include "common.tplvalues.render" (dict "value" .Values.slackAttachments.customStartupProbe "context" $) | nindent 12 }}
+          {{- end }}
+          volumeMounts:
+            - name: slack-attachments
+              mountPath: /app/data/slack_attachments
+              subPath: slack_attachments
+            - name: slack-script
+              mountPath: /slack_attachments_sync.sh
+              subPath: slack_attachments_sync.sh
+              readOnly: true
+            - name: host-attachments
+              mountPath: /host_attachments
+              readOnly: true
+          {{- if .Values.slackAttachments.extraVolumeMounts }}
+            {{- include "common.tplvalues.render" (dict "value" .Values.slackAttachments.extraVolumeMounts "context" $) | nindent 12 }}
+          {{- end }}
+          {{- if .Values.slackAttachments.resources }}
+          resources: {{- toYaml .Values.slackAttachments.resources | nindent 12 }}
+          {{- else if ne .Values.slackAttachments.resourcesPreset "none" }}
+          resources: {{- include "common.resources.preset" (dict "type" .Values.slackAttachments.resourcesPreset) | nindent 12 }}
+          {{- end }}
+      volumes:
+        - name: slack-script
+          configMap:
+            name: {{ printf "%s-slack-attachments-sync" (include "common.names.fullname" .) | trunc 63 | trimSuffix "-" }}
+            defaultMode: 0755
+        {{- if not .Values.slackAttachments.persistence.enabled }}
+        - name: slack-attachments
+          emptyDir: {}
+        {{- else if .Values.slackAttachments.persistence.existingClaim }}
+        - name: slack-attachments
+          persistentVolumeClaim:
+            claimName: {{ printf "%s" (tpl .Values.slackAttachments.persistence.existingClaim .) }}
+        {{- end }}
+        {{- if not .Values.slackAttachments.hostAttachments.persistence.enabled }}
+        - name: host-attachments
+          emptyDir: {}
+        {{- else if .Values.slackAttachments.hostAttachments.persistence.existingClaim }}
+        - name: host-attachments
+          persistentVolumeClaim:
+            claimName: {{ printf "%s" (tpl .Values.slackAttachments.persistence.existingClaim .) }}
+        {{- end }}          
+      {{- if .Values.slackAttachments.extraVolumes }}
+      {{- include "common.tplvalues.render" (dict "value" .Values.slackAttachments.extraVolumes "context" $) | nindent 8 }}
+      {{- end }}
+  {{- if or (and .Values.slackAttachments.persistence.enabled (not .Values.slackAttachments.persistence.existingClaim)) (and .Values.slackAttachments.hostAttachments.persistence.enabled (not .Values.slackAttachments.hostAttachments.persistence.existingClaim)) }}
+  volumeClaimTemplates:
+    {{- if and .Values.slackAttachments.persistence.enabled (not .Values.slackAttachments.persistence.existingClaim) }}
+    - apiVersion: v1
+      kind: PersistentVolumeClaim
+      metadata:
+        name: slack-attachments
+        {{- if .Values.slackAttachments.persistence.annotations }}
+        annotations: {{- include "common.tplvalues.render" (dict "value" .Values.slackAttachments.persistence.annotations "context" $) | nindent 10 }}
+        {{- end }}
+        {{- if .Values.slackAttachments.persistence.labels }}
+        labels: {{- include "common.tplvalues.render" (dict "value" .Values.slackAttachments.persistence.labels "context" $) | nindent 10 }}
+        {{- end }}
+      spec:
+        accessModes:
+        {{- range .Values.slackAttachments.persistence.accessModes }}
+          - {{ . | quote }}
+        {{- end }}
+        resources:
+          requests:
+            storage: {{ .Values.slackAttachments.persistence.size | quote }}
+        {{- include "common.storage.class" (dict "persistence" .Values.slackAttachments.persistence "global" .Values.global) | nindent 8 }}
+        {{- if .Values.slackAttachments.persistence.selector }}
+        selector: {{- include "common.tplvalues.render" (dict "value" .Values.slackAttachments.persistence.selector "context" $) | nindent 10 }}
+        {{- end -}}
+    {{- end }}
+    {{- if and .Values.slackAttachments.hostAttachments.persistence.enabled (not .Values.slackAttachments.hostAttachments.persistence.existingClaim) }}
+    - apiVersion: v1
+      kind: PersistentVolumeClaim
+      metadata:
+        name: host-attachments
+        {{- if .Values.slackAttachments.hostAttachments.persistence.annotations }}
+        annotations: {{- include "common.tplvalues.render" (dict "value" .Values.slackAttachments.hostAttachments.persistence.annotations "context" $) | nindent 10 }}
+        {{- end }}
+        {{- if .Values.slackAttachments.hostAttachments.persistence.labels }}
+        labels: {{- include "common.tplvalues.render" (dict "value" .Values.slackAttachments.hostAttachments.persistence.labels "context" $) | nindent 10 }}
+        {{- end }}
+      spec:
+        accessModes:
+        {{- range .Values.slackAttachments.hostAttachments.persistence.accessModes }}
+          - {{ . | quote }}
+        {{- end }}
+        resources:
+          requests:
+            storage: {{ .Values.slackAttachments.hostAttachments.persistence.size | quote }}
+        {{- include "common.storage.class" (dict "persistence" .Values.slackAttachments.hostAttachments.persistence "global" .Values.global) | nindent 8 }}
+        {{- if .Values.slackAttachments.hostAttachments.persistence.selector }}
+        selector: {{- include "common.tplvalues.render" (dict "value" .Values.slackAttachments.hostAttachments.persistence.selector "context" $) | nindent 10 }}
+        {{- end -}}
+    {{- end }}
+  {{- end }}      
+{{- end }}

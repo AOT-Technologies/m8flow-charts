@@ -1,0 +1,23 @@
+{{- if .Values.templateSync.enabled }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ printf "%s-templates-sync" (include "common.names.fullname" .) | trunc 63 | trimSuffix "-" }}
+  namespace: {{ include "common.names.namespace" . | quote }}
+  labels: {{- include "common.labels.standard" ( dict "customLabels" .Values.commonLabels "context" $ ) | nindent 4 }}
+    app.kubernetes.io/component: m8flow-minio
+  {{- if .Values.commonAnnotations }}
+  annotations: {{- include "common.tplvalues.render" ( dict "value" .Values.commonAnnotations "context" $ ) | nindent 4 }}
+  {{- end }}
+data:
+  templates_sync.sh: |
+    #!/bin/sh
+    set -e
+
+    echo "Syncing templates to MinIO..."
+    mkdir -p /cache
+    # Optional one-time seed from S3 (non-destructive)
+    rclone copy minio:m8flow-templates /cache --config /config/rclone/rclone.conf  || true
+    rclone sync /cache minio:m8flow-templates --config /config/rclone/rclone.conf
+    echo "Done."
+{{- end }}

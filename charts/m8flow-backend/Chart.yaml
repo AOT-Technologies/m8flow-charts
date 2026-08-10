@@ -1,0 +1,13 @@
+apiVersion: v2
+name: m8flow-backend
+description: m8flow-specific backend layer that runs on top of the upstream m8flow-core backend (spiffworkflow-backend) fetched into the repo at development/build time.
+icon: "https://raw.githubusercontent.com/AOT-Technologies/m8flow/refs/heads/main/docs/images/m8flow_logo.png"
+version: 1.0.0
+type: application
+appVersion: "v1.0.0"
+dependencies:
+- name: common
+  repository: oci://registry-1.docker.io/m8flow
+  tags:
+  - m8flow-common
+  version: 1.0.0

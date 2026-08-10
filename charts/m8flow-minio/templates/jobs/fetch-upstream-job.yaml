@@ -1,0 +1,130 @@
+{{- if .Values.fetchUpstream.enabled }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ printf "%s-fetch-upstream" (include "common.names.fullname" .) | trunc 63 | trimSuffix "-" }}
+  namespace: {{ include "common.names.namespace" . | quote }}
+  labels: {{- include "common.labels.standard" ( dict "customLabels" .Values.commonLabels "context" $ ) | nindent 4 }}
+    app.kubernetes.io/part-of: m8flow-minio
+    app.kubernetes.io/component: fetch-upstream
+  {{- $defaultAnnotations := dict "helm.sh/hook" "post-install,pre-upgrade" "helm.sh/hook-delete-policy" "hook-succeeded" }}
+  {{- $annotations := include "common.tplvalues.merge" ( dict "values" ( list .Values.fetchUpstream.annotations .Values.commonAnnotations $defaultAnnotations ) "context" . ) }}
+  annotations: {{- include "common.tplvalues.render" ( dict "value" $annotations "context" $ ) | nindent 4 }}
+spec:
+  backoffLimit: {{ .Values.fetchUpstream.backoffLimit }}
+  template:
+    metadata:
+      {{- $podLabels := include "common.tplvalues.merge" ( dict "values" ( list .Values.fetchUpstream.podLabels .Values.commonLabels ) "context" . ) }}
+      labels: {{- include "common.labels.standard" ( dict "customLabels" $podLabels "context" $ ) | nindent 8 }}
+        app.kubernetes.io/part-of: m8flow-minio
+        app.kubernetes.io/component: fetch-upstream
+      {{- if .Values.fetchUpstream.podAnnotations }}
+      annotations: {{- include "common.tplvalues.render" (dict "value" .Values.fetchUpstream.podAnnotations "context" $) | nindent 8 }}
+      {{- end }}
+    spec:
+      {{- include "fetchUpstream.imagePullSecrets" . | nindent 6 }}
+      restartPolicy: OnFailure
+      {{- if .Values.fetchUpstream.podSecurityContext.enabled }}
+      securityContext: {{- include "common.compatibility.renderSecurityContext" (dict "secContext" .Values.fetchUpstream.podSecurityContext "context" $) | nindent 8 }}
+      {{- end }}
+      automountServiceAccountToken: {{ .Values.fetchUpstream.automountServiceAccountToken }}
+      {{- if .Values.fetchUpstream.hostAliases }}
+      hostAliases: {{- include "common.tplvalues.render" (dict "value" .Values.fetchUpstream.hostAliases "context" $) | nindent 8 }}
+      {{- end }}
+      initContainers:
+        {{- if .Values.fetchUpstream.initContainers }}
+        {{- include "common.tplvalues.render" (dict "value" .Values.fetchUpstream.initContainers "context" $) | nindent 8 }}
+        {{- end }}
+      containers:
+        - name: fetch-upstream
+          image: {{ include "m8flow-minio.fetchUpstream.image" . }}
+          imagePullPolicy: {{ .Values.fetchUpstream.image.pullPolicy }}
+          workingDir: /workspace
+          {{- if .Values.fetchUpstream.command }}
+          command: {{- include "common.tplvalues.render" (dict "value" .Values.fetchUpstream.command "context" $) | nindent 12 }}
+          {{- else }}
+          command:
+            - /bin/sh
+            - -c
+            - apk add --no-cache git bash jq > /dev/null && /workspace/bin/fetch-upstream.sh
+          {{- end }}
+          {{- if .Values.fetchUpstream.args }}
+          args: {{- include "common.tplvalues.render" (dict "value" .Values.fetchUpstream.args "context" $) | nindent 12 }}
+          {{- end }}
+          env:
+            {{- if .Values.fetchUpstream.extraEnvVars }}
+            {{- include "common.tplvalues.render" (dict "value" .Values.fetchUpstream.extraEnvVars "context" $) | nindent 12 }}
+            {{- end }}
+          {{- if or .Values.fetchUpstream.extraEnvVarsCM .Values.fetchUpstream.extraEnvVarsSecret }}
+          envFrom:
+            {{- if .Values.fetchUpstream.extraEnvVarsCM }}
+            - configMapRef:
+                name: {{ .Values.fetchUpstream.extraEnvVarsCM }}
+            {{- end }}
+            {{- if .Values.fetchUpstream.extraEnvVarsSecret }}
+            - secretRef:
+                name: {{ .Values.fetchUpstream.extraEnvVarsSecret }}
+            {{- end }}
+          {{- end }}
+          {{- if .Values.fetchUpstream.containerSecurityContext.enabled }}
+          securityContext: {{- include "common.compatibility.renderSecurityContext" (dict "secContext" .Values.fetchUpstream.containerSecurityContext "context" $) | nindent 12 }}
+          {{- end }}
+          {{- if .Values.fetchUpstream.customLivenessProbe }}
+          livenessProbe: {{- include "common.tplvalues.render" (dict "value" .Values.fetchUpstream.customLivenessProbe "context" $) | nindent 12 }}
+          {{- end }}
+          {{- if .Values.fetchUpstream.customReadinessProbe }}
+          readinessProbe: {{- include "common.tplvalues.render" (dict "value" .Values.fetchUpstream.customReadinessProbe "context" $) | nindent 12 }}
+          {{- end }}
+          {{- if .Values.fetchUpstream.customStartupProbe }}
+          startupProbe: {{- include "common.tplvalues.render" (dict "value" .Values.fetchUpstream.customStartupProbe "context" $) | nindent 12 }}
+          {{- end }}
+          volumeMounts:
+            - name: workspace
+              mountPath: /workspace
+          {{- if .Values.fetchUpstream.extraVolumeMounts }}
+            {{- include "common.tplvalues.render" (dict "value" .Values.fetchUpstream.extraVolumeMounts "context" $) | nindent 12 }}
+          {{- end }}
+          {{- if .Values.fetchUpstream.resources }}
+          resources: {{- toYaml .Values.fetchUpstream.resources | nindent 12 }}
+          {{- else if ne .Values.fetchUpstream.resourcesPreset "none" }}
+          resources: {{- include "common.resources.preset" (dict "type" .Values.fetchUpstream.resourcesPreset) | nindent 12 }}
+          {{- end }}
+      volumes:
+        {{- if not .Values.fetchUpstream.persistence.enabled }}      
+        - name: workspace
+          emptyDir: {}
+        {{- else if .Values.fetchUpstream.persistence.existingClaim }}
+        - name: workspace
+          persistentVolumeClaim:
+            claimName: {{ printf "%s" (tpl .Values.fetchUpstream.persistence.existingClaim .) }}
+        {{- end }}         
+      {{- if .Values.fetchUpstream.extraVolumes }}
+      {{- include "common.tplvalues.render" (dict "value" .Values.fetchUpstream.extraVolumes "context" $) | nindent 8 }}
+      {{- end }}
+  {{- if .Values.fetchUpstream.persistence.enabled }}
+  volumeClaimTemplates:
+    {{- if and .Values.fetchUpstream.persistence.enabled (not .Values.fetchUpstream.persistence.existingClaim) }}  
+    - apiVersion: v1
+      kind: PersistentVolumeClaim
+      metadata:
+        name: workspace
+        labels: {{- include "common.labels.matchLabels" ( dict "customLabels" .Values.commonLabels "context" $ ) | nindent 10 }}
+          app.kubernetes.io/component: m8flow-minio
+        {{- if .Values.fetchUpstream.persistence.annotations }}
+        annotations: {{- toYaml .Values.fetchUpstream.persistence.annotations | nindent 10 }}
+        {{- end }}
+      spec:
+        storageClassName: {{ .Values.fetchUpstream.persistence.storageClass }}
+        accessModes:
+        {{- range .Values.fetchUpstream.persistence.accessModes }}
+          - {{ . | quote }}
+        {{- end }}
+        resources:
+          requests:
+            storage: {{ .Values.fetchUpstream.persistence.size | quote }}
+        {{- if .Values.fetchUpstream.persistence.selector }}
+        selector: {{- include "common.tplvalues.render" ( dict "value" .Values.fetchUpstream.persistence.selector "context" $) | nindent 10 }}
+        {{- end }}
+  {{- end }}
+  {{- end }}      
+{{- end }}

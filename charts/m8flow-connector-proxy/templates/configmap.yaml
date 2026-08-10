@@ -1,0 +1,30 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "common.names.fullname" . }}
+  namespace: {{ include "common.names.namespace" . | quote }}
+  labels: {{- include "common.labels.standard" ( dict "customLabels" .Values.commonLabels "context" $ ) | nindent 4 }}
+    app.kubernetes.io/component: m8flow-connector-proxy
+  {{- if .Values.commonAnnotations }}
+  annotations: {{- include "common.tplvalues.render" ( dict "value" .Values.commonAnnotations "context" $ ) | nindent 4 }}
+  {{- end }}
+data:
+  CONNECTOR_PROXY_PORT: {{ .Values.containerPorts.http | quote }}
+  
+  M8FLOW_BACKEND_CONNECTOR_PROXY_URL: {{ .Values.ConnectorProxyUrl }}
+  # --- M8Flow Connector: SMTP ---
+  # SMTP attachment source dir (host path).
+  M8FLOW_CONNECTOR_SMTP_ATTACHMENTS_DIR: {{ .Values.smtp.AttachmentsDir }}
+  # SMTP attachment user-visible mount path in service tasks.
+  M8FLOW_CONNECTOR_SMTP_ATTACHMENTS_USER_ACCESS_DIR: {{ .Values.smtp.AttachmentsUserAccessDir }}
+
+  M8FLOW_CONNECTOR_SMTP_ATTACHMENTS_LIMIT_IN_MB: {{ .Values.smtp.AttachmentsLimit | quote }}
+
+  M8FLOW_CONNECTOR_SMTP_TIMEOUT_SECONDS: {{ .Values.smtp.TimeOut | quote }}
+
+  # --- M8Flow Connector: Slack ---
+  # Slack attachment source dir (host path).
+  M8FLOW_CONNECTOR_SLACK_ATTACHMENTS_DIR: {{ .Values.slack.AttachmentsDir }}
+  # Slack attachment user-visible mount path in service tasks.
+  M8FLOW_CONNECTOR_SLACK_ATTACHMENTS_USER_ACCESS_DIR: {{ .Values.slack.AttachmentsUserAccessDir }}
+  M8FLOW_CONNECTOR_SLACK_UPLOAD_FILE_LIMIT_MB: {{ .Values.slack.AttachmentsLimit | quote }}

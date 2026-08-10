@@ -1,0 +1,116 @@
+{{- if .Values.mcInitJob.enabled }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ printf "%s-mc-init" (include "common.names.fullname" .) | trunc 63 | trimSuffix "-" }}
+  namespace: {{ include "common.names.namespace" . | quote }}
+  labels: {{- include "common.labels.standard" ( dict "customLabels" .Values.commonLabels "context" $ ) | nindent 4 }}
+    app.kubernetes.io/part-of: m8flow-minio
+    app.kubernetes.io/component: mc-init-job
+  {{- $defaultAnnotations := dict "helm.sh/hook" "post-install,pre-upgrade" "helm.sh/hook-delete-policy" "hook-succeeded" }}
+  {{- $annotations := include "common.tplvalues.merge" ( dict "values" ( list .Values.mcInitJob.annotations .Values.commonAnnotations $defaultAnnotations ) "context" . ) }}
+  annotations: {{- include "common.tplvalues.render" ( dict "value" $annotations "context" $ ) | nindent 4 }}
+spec:
+  backoffLimit: {{ .Values.mcInitJob.backoffLimit }}
+  template:
+    metadata:
+      {{- $podLabels := include "common.tplvalues.merge" ( dict "values" ( list .Values.mcInitJob.podLabels .Values.commonLabels ) "context" . ) }}
+      labels: {{- include "common.labels.standard" ( dict "customLabels" $podLabels "context" $ ) | nindent 8 }}
+        app.kubernetes.io/part-of: m8flow-minio
+        app.kubernetes.io/component: mc-init-job
+      {{- if .Values.mcInitJob.podAnnotations }}
+      annotations: {{- include "common.tplvalues.render" (dict "value" .Values.mcInitJob.podAnnotations "context" $) | nindent 8 }}
+      {{- end }}
+    spec:
+      {{- include "mcInitJob.imagePullSecrets" . | nindent 6 }}
+      restartPolicy: OnFailure
+      {{- if .Values.mcInitJob.podSecurityContext.enabled }}
+      securityContext: {{- include "common.compatibility.renderSecurityContext" (dict "secContext" .Values.mcInitJob.podSecurityContext "context" $) | nindent 8 }}
+      {{- end }}
+      automountServiceAccountToken: {{ .Values.mcInitJob.automountServiceAccountToken }}
+      {{- if .Values.mcInitJob.hostAliases }}
+      hostAliases: {{- include "common.tplvalues.render" (dict "value" .Values.mcInitJob.hostAliases "context" $) | nindent 8 }}
+      {{- end }}
+      initContainers:
+        {{- if .Values.mcInitJob.initContainers }}
+        {{- include "common.tplvalues.render" (dict "value" .Values.mcInitJob.initContainers "context" $) | nindent 8 }}
+        {{- end }}
+      containers:
+        - name: minio-mc-init
+          image: {{ include "m8flow-minio.mcInit.image" . }}
+          imagePullPolicy: {{ .Values.mcInitJob.image.pullPolicy }}
+          {{- if .Values.mcInitJob.command }}
+          command: {{- include "common.tplvalues.render" (dict "value" .Values.mcInitJob.command "context" $) | nindent 12 }}
+          {{- else }}
+          command:
+            - /bin/sh
+            - -c
+            - /minio_mc_init.sh
+          {{- end }}
+          {{- if .Values.mcInitJob.args }}
+          args: {{- include "common.tplvalues.render" (dict "value" .Values.mcInitJob.args "context" $) | nindent 12 }}
+          {{- end }}
+          env:
+            # Wired here, not left to extraEnvVars — this job only ever
+            # needs to reach the MinIO deployed by this same chart release,
+            # so there's no real "external config" for a user to supply.
+            - name: MINIO_ROOT_USER
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "common.names.fullname" . }}
+                  key: MINIO_ROOT_USER
+            - name: MINIO_ROOT_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "common.names.fullname" . }}
+                  key: MINIO_ROOT_PASSWORD
+            - name: MINIO_SERVICE_URL
+              value: "http://{{ include "common.names.fullname" . }}:{{ .Values.containerPorts.http }}"
+            {{- if .Values.mcInitJob.extraEnvVars }}
+            {{- include "common.tplvalues.render" (dict "value" .Values.mcInitJob.extraEnvVars "context" $) | nindent 12 }}
+            {{- end }}
+          {{- if or .Values.mcInitJob.extraEnvVarsCM .Values.mcInitJob.extraEnvVarsSecret }}
+          envFrom:
+            {{- if .Values.mcInitJob.extraEnvVarsCM }}
+            - configMapRef:
+                name: {{ .Values.mcInitJob.extraEnvVarsCM }}
+            {{- end }}
+            {{- if .Values.mcInitJob.extraEnvVarsSecret }}
+            - secretRef:
+                name: {{ .Values.mcInitJob.extraEnvVarsSecret }}
+            {{- end }}
+          {{- end }}
+          {{- if .Values.mcInitJob.containerSecurityContext.enabled }}
+          securityContext: {{- include "common.compatibility.renderSecurityContext" (dict "secContext" .Values.mcInitJob.containerSecurityContext "context" $) | nindent 12 }}
+          {{- end }}
+          {{- if .Values.mcInitJob.customLivenessProbe }}
+          livenessProbe: {{- include "common.tplvalues.render" (dict "value" .Values.mcInitJob.customLivenessProbe "context" $) | nindent 12 }}
+          {{- end }}
+          {{- if .Values.mcInitJob.customReadinessProbe }}
+          readinessProbe: {{- include "common.tplvalues.render" (dict "value" .Values.mcInitJob.customReadinessProbe "context" $) | nindent 12 }}
+          {{- end }}
+          {{- if .Values.mcInitJob.customStartupProbe }}
+          startupProbe: {{- include "common.tplvalues.render" (dict "value" .Values.mcInitJob.customStartupProbe "context" $) | nindent 12 }}
+          {{- end }}
+          volumeMounts:
+            - name: init-script
+              mountPath: /minio_mc_init.sh
+              subPath: minio_mc_init.sh
+              readOnly: true
+          {{- if .Values.mcInitJob.extraVolumeMounts }}
+            {{- include "common.tplvalues.render" (dict "value" .Values.mcInitJob.extraVolumeMounts "context" $) | nindent 12 }}
+          {{- end }}
+          {{- if .Values.mcInitJob.resources }}
+          resources: {{- toYaml .Values.mcInitJob.resources | nindent 12 }}
+          {{- else if ne .Values.mcInitJob.resourcesPreset "none" }}
+          resources: {{- include "common.resources.preset" (dict "type" .Values.mcInitJob.resourcesPreset) | nindent 12 }}
+          {{- end }}
+      volumes:
+        - name: init-script
+          configMap:
+            name: {{ printf "%s-mc-init-script" (include "common.names.fullname" .) | trunc 63 | trimSuffix "-" }}
+            defaultMode: 0755
+      {{- if .Values.mcInitJob.extraVolumes }}
+      {{- include "common.tplvalues.render" (dict "value" .Values.mcInitJob.extraVolumes "context" $) | nindent 8 }}
+      {{- end }}
+{{- end }}

@@ -1,0 +1,218 @@
+{{- if .Values.masterAdminClientSync.enabled }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ printf "%s-master-admin-client-sync" (include "common.names.fullname" .) | trunc 63 | trimSuffix "-" }}
+  namespace: {{ include "common.names.namespace" . | quote }}
+  labels: {{- include "common.labels.standard" (dict "customLabels" .Values.commonLabels "context" $) | nindent 4 }}
+    app.kubernetes.io/component: m8flow-backend-master-admin-client-sync
+  annotations:
+    # Same hook pattern as tenant-sync-job.yaml - runs after every
+    # install/upgrade, previous Job cleaned up before the next one starts.
+    helm.sh/hook: post-install,post-upgrade
+    helm.sh/hook-weight: "5"
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  backoffLimit: 2
+  activeDeadlineSeconds: 300
+  template:
+    metadata:
+      labels: {{- include "common.labels.standard" (dict "customLabels" .Values.podLabels "context" $) | nindent 8 }}
+        app.kubernetes.io/component: m8flow-backend-master-admin-client-sync
+    spec:
+      restartPolicy: Never
+      serviceAccountName: {{ template "m8flow-backend.serviceAccountName" . }}
+      containers:
+        - name: master-admin-client-sync
+          image: docker.io/library/postgres:16-alpine
+          env:
+            - name: KEYCLOAK_ADMIN_USER
+              valueFrom:
+                secretKeyRef:
+                  name: {{ printf "%s" (include "common.names.fullname" .) | trunc 63 | trimSuffix "-" }}
+                  key: KEYCLOAK_ADMIN_USER
+            - name: KEYCLOAK_ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ printf "%s" (include "common.names.fullname" .) | trunc 63 | trimSuffix "-" }}
+                  key: M8FLOW_KEYCLOAK_ADMIN_PASSWORD
+            - name: KEYCLOAK_INTERNAL_REALM_URI
+              valueFrom:
+                secretKeyRef:
+                  name: {{ printf "%s" (include "common.names.fullname" .) | trunc 63 | trimSuffix "-" }}
+                  key: SPIFFWORKFLOW_BACKEND_AUTH_CONFIGS__1__internal_uri
+            - name: CLIENT_ID
+              value: {{ .Values.spiffworkflow.authConfigs.one.clientId | quote }}
+            - name: CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ printf "%s" (include "common.names.fullname" .) | trunc 63 | trimSuffix "-" }}
+                  key: SPIFFWORKFLOW_BACKEND_AUTH_CONFIGS__1__client_secret
+            - name: BACKEND_PUBLIC_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: {{ include "common.names.fullname" . }}
+                  key: M8FLOW_APP_PUBLIC_BASE_URL
+            - name: FRONTEND_PUBLIC_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: {{ include "common.names.fullname" . }}
+                  key: M8FLOW_BACKEND_URL_FOR_FRONTEND
+            - name: SUPER_ADMIN_USER
+              valueFrom:
+                secretKeyRef:
+                  name: {{ printf "%s" (include "common.names.fullname" .) | trunc 63 | trimSuffix "-" }}
+                  key: KEYCLOAK_SUPER_ADMIN_USER
+          command:
+            - /bin/sh
+            - -ec
+            - |
+              apk add --no-cache curl jq >/dev/null
+
+              # KEYCLOAK_INTERNAL_REALM_URI is the master-realm internal URI
+              # (e.g. http://m8flow-iam:6842/realms/master) - strip the
+              # /realms/... suffix to get Keycloak's own root URL.
+              KEYCLOAK_ROOT="${KEYCLOAK_INTERNAL_REALM_URI%/realms/*}"
+
+              echo "Waiting for Keycloak admin API at ${KEYCLOAK_ROOT}..."
+              ready=""
+              for i in $(seq 1 30); do
+                if curl -sf -o /dev/null "${KEYCLOAK_ROOT}/realms/master"; then ready="1"; break; fi
+                sleep 10
+              done
+              if [ -z "$ready" ]; then
+                echo "Keycloak never became reachable - skipping master-admin client sync (will retry on next upgrade)." >&2
+                exit 0
+              fi
+
+              echo "Getting Keycloak admin token..."
+              TOKEN=""
+              for i in $(seq 1 12); do
+                TOKEN=$(curl -sf -X POST "${KEYCLOAK_ROOT}/realms/master/protocol/openid-connect/token" \
+                  --data-urlencode "grant_type=password" \
+                  --data-urlencode "client_id=admin-cli" \
+                  --data-urlencode "username=${KEYCLOAK_ADMIN_USER}" \
+                  --data-urlencode "password=${KEYCLOAK_ADMIN_PASSWORD}" \
+                  2>/dev/null | jq -r '.access_token // empty') || true
+                if [ -n "$TOKEN" ]; then break; fi
+                sleep 10
+              done
+              if [ -z "$TOKEN" ]; then
+                echo "Could not obtain a Keycloak admin token - skipping master-admin client sync (will retry on next upgrade)." >&2
+                exit 0
+              fi
+
+              REDIRECT_URI="${BACKEND_PUBLIC_URL%/}/*"
+              WEB_ORIGIN="${FRONTEND_PUBLIC_URL%/}"
+              LOGOUT_REDIRECT_URI="${FRONTEND_PUBLIC_URL%/}/*"
+
+              PAYLOAD=$(jq -n \
+                --arg clientId "$CLIENT_ID" \
+                --arg secret "$CLIENT_SECRET" \
+                --arg redirectUri "$REDIRECT_URI" \
+                --arg webOrigin "$WEB_ORIGIN" \
+                --arg logoutRedirect "$LOGOUT_REDIRECT_URI" \
+                '{
+                  clientId: $clientId,
+                  enabled: true,
+                  publicClient: false,
+                  secret: $secret,
+                  standardFlowEnabled: true,
+                  directAccessGrantsEnabled: true,
+                  serviceAccountsEnabled: true,
+                  fullScopeAllowed: true,
+                  bearerOnly: false,
+                  defaultClientScopes: ["web-origins","acr","profile","roles","email"],
+                  optionalClientScopes: ["address","phone","offline_access","microprofile-jwt"],
+                  redirectUris: [$redirectUri],
+                  webOrigins: [$webOrigin],
+                  attributes: {"post.logout.redirect.uris": $logoutRedirect}
+                }')
+
+              echo "Looking up existing master-realm client '${CLIENT_ID}'..."
+              EXISTING_ID=$(curl -sf -H "Authorization: Bearer ${TOKEN}" \
+                "${KEYCLOAK_ROOT}/admin/realms/master/clients?clientId=${CLIENT_ID}" \
+                | jq -r '.[0].id // empty')
+
+              if [ -z "$EXISTING_ID" ]; then
+                echo "Creating master-realm client '${CLIENT_ID}' with redirectUris=[${REDIRECT_URI}]..."
+                curl -sf -X POST -H "Authorization: Bearer ${TOKEN}" -H "Content-Type: application/json" \
+                  -d "$PAYLOAD" "${KEYCLOAK_ROOT}/admin/realms/master/clients"
+                CLIENT_UUID=$(curl -sf -H "Authorization: Bearer ${TOKEN}" \
+                  "${KEYCLOAK_ROOT}/admin/realms/master/clients?clientId=${CLIENT_ID}" \
+                  | jq -r '.[0].id // empty')
+              else
+                echo "Updating existing master-realm client '${CLIENT_ID}' (id=${EXISTING_ID}) with redirectUris=[${REDIRECT_URI}]..."
+                curl -sf -X PUT -H "Authorization: Bearer ${TOKEN}" -H "Content-Type: application/json" \
+                  -d "$PAYLOAD" "${KEYCLOAK_ROOT}/admin/realms/master/clients/${EXISTING_ID}"
+                CLIENT_UUID="$EXISTING_ID"
+              fi
+              if [ -z "$CLIENT_UUID" ]; then
+                echo "Could not resolve master-realm client uuid for '${CLIENT_ID}' - skipping role/mapper steps (will retry on next upgrade)." >&2
+                exit 0
+              fi
+
+              # The client alone isn't enough - the app's own permission
+              # system checks a "super-admin" realm role in the JWT's "roles"
+              # claim, which needs three more things: the role itself, a
+              # protocol mapper on this client that actually puts realm roles
+              # into that claim, and the role assigned to the super-admin
+              # user. Without these, login succeeds but every API call 403s
+              # with "NotAuthorizedError" - login and authorization are
+              # separate checks. Mirrors ensure_roles_mapper/the role-grant
+              # steps in m8flow-backend/bin/ensure_keycloak_master_super_admin.sh
+              # (that script only runs in local docker-compose, never here).
+              SUPER_ADMIN_ROLE="super-admin"
+
+              echo "Ensuring realm role '${SUPER_ADMIN_ROLE}' exists in master..."
+              ROLE_JSON=$(curl -sf -H "Authorization: Bearer ${TOKEN}" \
+                "${KEYCLOAK_ROOT}/admin/realms/master/roles/${SUPER_ADMIN_ROLE}" 2>/dev/null) || true
+              if [ -z "$ROLE_JSON" ]; then
+                curl -sf -X POST -H "Authorization: Bearer ${TOKEN}" -H "Content-Type: application/json" \
+                  -d "$(jq -n --arg name "$SUPER_ADMIN_ROLE" '{name:$name}')" \
+                  "${KEYCLOAK_ROOT}/admin/realms/master/roles"
+                ROLE_JSON=$(curl -sf -H "Authorization: Bearer ${TOKEN}" \
+                  "${KEYCLOAK_ROOT}/admin/realms/master/roles/${SUPER_ADMIN_ROLE}")
+              fi
+
+              echo "Ensuring client '${CLIENT_ID}' maps realm roles into the 'roles' token claim..."
+              HAS_ROLES_MAPPER=$(curl -sf -H "Authorization: Bearer ${TOKEN}" \
+                "${KEYCLOAK_ROOT}/admin/realms/master/clients/${CLIENT_UUID}/protocol-mappers/models" \
+                | jq -r '.[] | select(.name=="roles") | .id' | head -1)
+              if [ -z "$HAS_ROLES_MAPPER" ]; then
+                curl -sf -X POST -H "Authorization: Bearer ${TOKEN}" -H "Content-Type: application/json" \
+                  -d '{
+                    "name": "roles",
+                    "protocol": "openid-connect",
+                    "protocolMapper": "oidc-usermodel-realm-role-mapper",
+                    "consentRequired": false,
+                    "config": {
+                      "introspection.token.claim": "true",
+                      "multivalued": "true",
+                      "userinfo.token.claim": "true",
+                      "id.token.claim": "true",
+                      "access.token.claim": "true",
+                      "claim.name": "roles",
+                      "jsonType.label": "String"
+                    }
+                  }' "${KEYCLOAK_ROOT}/admin/realms/master/clients/${CLIENT_UUID}/protocol-mappers/models"
+              fi
+
+              echo "Ensuring user '${SUPER_ADMIN_USER}' holds realm role '${SUPER_ADMIN_ROLE}'..."
+              USER_ID=$(curl -sf -H "Authorization: Bearer ${TOKEN}" \
+                "${KEYCLOAK_ROOT}/admin/realms/master/users?username=${SUPER_ADMIN_USER}&exact=true" \
+                | jq -r '.[0].id // empty')
+              if [ -z "$USER_ID" ]; then
+                echo "User '${SUPER_ADMIN_USER}' not found in master realm - skipping role assignment (will retry on next upgrade)." >&2
+              else
+                HAS_ROLE=$(curl -sf -H "Authorization: Bearer ${TOKEN}" \
+                  "${KEYCLOAK_ROOT}/admin/realms/master/users/${USER_ID}/role-mappings/realm" \
+                  | jq -r --arg n "$SUPER_ADMIN_ROLE" '.[] | select(.name==$n) | .id' | head -1)
+                if [ -z "$HAS_ROLE" ]; then
+                  curl -sf -X POST -H "Authorization: Bearer ${TOKEN}" -H "Content-Type: application/json" \
+                    -d "[$ROLE_JSON]" "${KEYCLOAK_ROOT}/admin/realms/master/users/${USER_ID}/role-mappings/realm"
+                fi
+              fi
+
+              echo "Master-admin client sync complete."
+{{- end }}

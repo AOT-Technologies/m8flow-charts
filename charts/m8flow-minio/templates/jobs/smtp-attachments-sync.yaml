@@ -1,0 +1,174 @@
+{{- if .Values.smtpAttachments.enabled }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ printf "%s-smtp-attachment-sync" (include "common.names.fullname" .) | trunc 63 | trimSuffix "-" }}
+  namespace: {{ include "common.names.namespace" . | quote }}
+  labels: {{- include "common.labels.standard" ( dict "customLabels" .Values.commonLabels "context" $ ) | nindent 4 }}
+    app.kubernetes.io/part-of: m8flow-minio
+    app.kubernetes.io/component: smtp-attachments-sync
+  {{- $defaultAnnotations := dict "helm.sh/hook" "post-install,pre-upgrade" "helm.sh/hook-delete-policy" "hook-succeeded" }}
+  {{- $annotations := include "common.tplvalues.merge" ( dict "values" ( list .Values.smtpAttachments.annotations .Values.commonAnnotations $defaultAnnotations ) "context" . ) }}
+  annotations: {{- include "common.tplvalues.render" ( dict "value" $annotations "context" $ ) | nindent 4 }}
+spec:
+  backoffLimit: {{ .Values.smtpAttachments.backoffLimit }}
+  template:
+    metadata:
+      {{- $podLabels := include "common.tplvalues.merge" ( dict "values" ( list .Values.smtpAttachments.podLabels .Values.commonLabels ) "context" . ) }}
+      labels: {{- include "common.labels.standard" ( dict "customLabels" $podLabels "context" $ ) | nindent 8 }}
+        app.kubernetes.io/part-of: m8flow-minio
+        app.kubernetes.io/component: smtp-attachments-sync
+      {{- if .Values.smtpAttachments.podAnnotations }}
+      annotations: {{- include "common.tplvalues.render" (dict "value" .Values.smtpAttachments.podAnnotations "context" $) | nindent 8 }}
+      {{- end }}
+    spec:
+      {{- include "smtpAttachments.imagePullSecrets" . | nindent 6 }}
+      restartPolicy: OnFailure
+      {{- if .Values.smtpAttachments.podSecurityContext.enabled }}
+      securityContext: {{- include "common.compatibility.renderSecurityContext" (dict "secContext" .Values.smtpAttachments.podSecurityContext "context" $) | nindent 8 }}
+      {{- end }}
+      automountServiceAccountToken: {{ .Values.smtpAttachments.automountServiceAccountToken }}
+      {{- if .Values.smtpAttachments.hostAliases }}
+      hostAliases: {{- include "common.tplvalues.render" (dict "value" .Values.smtpAttachments.hostAliases "context" $) | nindent 8 }}
+      {{- end }}
+      initContainers:
+        {{- if .Values.smtpAttachments.initContainers }}
+        {{- include "common.tplvalues.render" (dict "value" .Values.smtpAttachments.initContainers "context" $) | nindent 8 }}
+        {{- end }}
+      containers:
+        - name: smtp-attachments-sync
+          image: {{ include "m8flow-minio.smtpAttachments.image" . }}
+          imagePullPolicy: {{ .Values.smtpAttachments.image.pullPolicy }}
+          {{- if .Values.smtpAttachments.command }}
+          command: {{- include "common.tplvalues.render" (dict "value" .Values.smtpAttachments.command "context" $) | nindent 12 }}
+          {{- else }}
+          command:
+            - /bin/sh
+            - /smtp_attachments_sync.sh
+            - {{ .Values.smtpAttachments.userAccessDir | quote }}
+          {{- end }}
+          {{- if .Values.smtpAttachments.args }}
+          args: {{- include "common.tplvalues.render" (dict "value" .Values.smtpAttachments.args "context" $) | nindent 12 }}
+          {{- end }}
+          env:
+            {{- if .Values.smtpAttachments.extraEnvVars }}
+            {{- include "common.tplvalues.render" (dict "value" .Values.smtpAttachments.extraEnvVars "context" $) | nindent 12 }}
+            {{- end }}
+          {{- if or .Values.smtpAttachments.extraEnvVarsCM .Values.smtpAttachments.extraEnvVarsSecret }}
+          envFrom:
+            {{- if .Values.smtpAttachments.extraEnvVarsCM }}
+            - configMapRef:
+                name: {{ .Values.smtpAttachments.extraEnvVarsCM }}
+            {{- end }}
+            {{- if .Values.smtpAttachments.extraEnvVarsSecret }}
+            - secretRef:
+                name: {{ .Values.smtpAttachments.extraEnvVarsSecret }}
+            {{- end }}
+          {{- end }}
+          {{- if .Values.smtpAttachments.containerSecurityContext.enabled }}
+          securityContext: {{- include "common.compatibility.renderSecurityContext" (dict "secContext" .Values.smtpAttachments.containerSecurityContext "context" $) | nindent 12 }}
+          {{- end }}
+          {{- if .Values.smtpAttachments.customLivenessProbe }}
+          livenessProbe: {{- include "common.tplvalues.render" (dict "value" .Values.smtpAttachments.customLivenessProbe "context" $) | nindent 12 }}
+          {{- end }}
+          {{- if .Values.smtpAttachments.customReadinessProbe }}
+          readinessProbe: {{- include "common.tplvalues.render" (dict "value" .Values.smtpAttachments.customReadinessProbe "context" $) | nindent 12 }}
+          {{- end }}
+          {{- if .Values.smtpAttachments.customStartupProbe }}
+          startupProbe: {{- include "common.tplvalues.render" (dict "value" .Values.smtpAttachments.customStartupProbe "context" $) | nindent 12 }}
+          {{- end }}
+          volumeMounts:
+            - name: smtp-attachments
+              mountPath: /app/data/email_attachments
+              subPath: email_attachments
+            - name: smtp-script
+              mountPath: /smtp_attachments_sync.sh
+              subPath: smtp_attachments_sync.sh
+              readOnly: true
+            - name: host-attachments
+              mountPath: /host_attachments
+              readOnly: true
+          {{- if .Values.smtpAttachments.extraVolumeMounts }}
+            {{- include "common.tplvalues.render" (dict "value" .Values.smtpAttachments.extraVolumeMounts "context" $) | nindent 12 }}
+          {{- end }}
+          {{- if .Values.smtpAttachments.resources }}
+          resources: {{- toYaml .Values.smtpAttachments.resources | nindent 12 }}
+          {{- else if ne .Values.smtpAttachments.resourcesPreset "none" }}
+          resources: {{- include "common.resources.preset" (dict "type" .Values.smtpAttachments.resourcesPreset) | nindent 12 }}
+          {{- end }}
+      volumes:
+        - name: smtp-script
+          configMap:
+            name: {{ printf "%s-smtp-attachments-sync" (include "common.names.fullname" .) | trunc 63 | trimSuffix "-" }}
+            defaultMode: 0755
+        {{- if not .Values.smtpAttachments.persistence.enabled }}
+        - name: smtp-attachments
+          emptyDir: {}
+        {{- else if .Values.smtpAttachments.persistence.existingClaim }}
+        - name: smtp-attachments
+          persistentVolumeClaim:
+            claimName: {{ printf "%s" (tpl .Values.smtpAttachments.persistence.existingClaim .) }}
+        {{- end }}
+        {{- if not .Values.smtpAttachments.hostAttachments.persistence.enabled }}
+        - name: host-attachments
+          emptyDir: {}
+        {{- else if .Values.smtpAttachments.hostAttachments.persistence.existingClaim }}
+        - name: host-attachments
+          persistentVolumeClaim:
+            claimName: {{ printf "%s" (tpl .Values.smtpAttachments.persistence.existingClaim .) }}
+        {{- end }}          
+      {{- if .Values.smtpAttachments.extraVolumes }}
+      {{- include "common.tplvalues.render" (dict "value" .Values.smtpAttachments.extraVolumes "context" $) | nindent 8 }}
+      {{- end }}
+  {{- if or (and .Values.smtpAttachments.persistence.enabled (not .Values.smtpAttachments.persistence.existingClaim)) (and .Values.smtpAttachments.hostAttachments.persistence.enabled (not .Values.smtpAttachments.hostAttachments.persistence.existingClaim)) }}
+  volumeClaimTemplates:
+    {{- if and .Values.smtpAttachments.persistence.enabled (not .Values.smtpAttachments.persistence.existingClaim) }}
+    - apiVersion: v1
+      kind: PersistentVolumeClaim
+      metadata:
+        name: smtp-attachments
+        {{- if .Values.smtpAttachments.persistence.annotations }}
+        annotations: {{- include "common.tplvalues.render" (dict "value" .Values.smtpAttachments.persistence.annotations "context" $) | nindent 10 }}
+        {{- end }}
+        {{- if .Values.smtpAttachments.persistence.labels }}
+        labels: {{- include "common.tplvalues.render" (dict "value" .Values.smtpAttachments.persistence.labels "context" $) | nindent 10 }}
+        {{- end }}
+      spec:
+        accessModes:
+        {{- range .Values.smtpAttachments.persistence.accessModes }}
+          - {{ . | quote }}
+        {{- end }}
+        resources:
+          requests:
+            storage: {{ .Values.smtpAttachments.persistence.size | quote }}
+        {{- include "common.storage.class" (dict "persistence" .Values.smtpAttachments.persistence "global" .Values.global) | nindent 8 }}
+        {{- if .Values.smtpAttachments.persistence.selector }}
+        selector: {{- include "common.tplvalues.render" (dict "value" .Values.smtpAttachments.persistence.selector "context" $) | nindent 10 }}
+        {{- end -}}
+    {{- end }}
+    {{- if and .Values.smtpAttachments.hostAttachments.persistence.enabled (not .Values.smtpAttachments.hostAttachments.persistence.existingClaim) }}
+    - apiVersion: v1
+      kind: PersistentVolumeClaim
+      metadata:
+        name: host-attachments
+        {{- if .Values.smtpAttachments.hostAttachments.persistence.annotations }}
+        annotations: {{- include "common.tplvalues.render" (dict "value" .Values.smtpAttachments.hostAttachments.persistence.annotations "context" $) | nindent 10 }}
+        {{- end }}
+        {{- if .Values.smtpAttachments.hostAttachments.persistence.labels }}
+        labels: {{- include "common.tplvalues.render" (dict "value" .Values.smtpAttachments.hostAttachments.persistence.labels "context" $) | nindent 10 }}
+        {{- end }}
+      spec:
+        accessModes:
+        {{- range .Values.smtpAttachments.hostAttachments.persistence.accessModes }}
+          - {{ . | quote }}
+        {{- end }}
+        resources:
+          requests:
+            storage: {{ .Values.smtpAttachments.hostAttachments.persistence.size | quote }}
+        {{- include "common.storage.class" (dict "persistence" .Values.smtpAttachments.hostAttachments.persistence "global" .Values.global) | nindent 8 }}
+        {{- if .Values.smtpAttachments.hostAttachments.persistence.selector }}
+        selector: {{- include "common.tplvalues.render" (dict "value" .Values.smtpAttachments.hostAttachments.persistence.selector "context" $) | nindent 10 }}
+        {{- end -}}
+    {{- end }}
+  {{- end }}      
+{{- end }}

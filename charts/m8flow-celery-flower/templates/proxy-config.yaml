@@ -1,0 +1,54 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "common.names.fullname" . }}-nginx-config
+  namespace: {{ include "common.names.namespace" . | quote }}
+  labels: {{- include "common.labels.standard" ( dict "customLabels" .Values.commonLabels "context" $ ) | nindent 4 }}
+    app.kubernetes.io/component: m8flow-celery-flower
+  {{- if .Values.commonAnnotations }}
+  annotations: {{- include "common.tplvalues.render" ( dict "value" .Values.commonAnnotations "context" $ ) | nindent 4 }}
+  {{- end }}
+data:
+  nginx.conf: |
+    events { worker_connections 1024; }
+    http {
+      # Modest headroom above nginx's stock default (client_header_buffer_size
+      # 1k, large_client_header_buffers 4x8k) for real logged-in browsers'
+      # Cookie headers (Keycloak session cookies on the shared
+      # demo.m8flow.ai domain). Preemptive here, not root-caused the same
+      # way - see m8flow-nats-ui's proxy-config.yaml for the fuller story:
+      # a live 431 there turned out to actually be nats-nui's own upstream
+      # header limit, not nginx's, so don't assume this alone would fix an
+      # identical 431 here without checking the upstream first.
+      client_header_buffer_size 8k;
+      large_client_header_buffers 4 16k;
+      server {
+        client_max_body_size {{ .Values.maxSizePayload }};
+        listen {{ .Values.ingress.servicePort }};
+        location /flower {
+          sub_filter ="/flower/swaggerui/ ="/flower/swaggerui/;
+          sub_filter_once off;
+          sub_filter_types application/javascript text/css text/xml text/javascript application/json text/plain;
+
+          proxy_set_header Host $http_host;
+          proxy_set_header X-Real-IP $remote_addr;
+          proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+          # See the identical fix + explanation in m8flow-backend's
+          # proxy-config.yaml: $scheme is this sidecar's own local (plain
+          # HTTP) connection scheme, not the ALB's original client-facing
+          # scheme - overwriting X-Forwarded-Proto with it breaks any
+          # proxy-aware absolute-URL building downstream.
+          proxy_set_header X-Forwarded-Proto $http_x_forwarded_proto;
+          # Was "/docapi" - copy-paste residue from another chart's config,
+          # never caught because this component was never actually reached
+          # externally until now. Flask-based apps (Flower included) use
+          # SCRIPT_NAME to build self-referential URLs (redirects, static
+          # asset links, form actions) - it must match the external mount
+          # path, same as Flower's own --url_prefix (already correctly
+          # "/flower" via celery.flower.urlPrefix below).
+          proxy_set_header SCRIPT_NAME /flower;
+          proxy_pass http://localhost:{{ .Values.containerPorts.http }};
+        }
+      }
+    }
+    pid /tmp/nginx.pid;

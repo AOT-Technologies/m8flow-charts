@@ -1,0 +1,30 @@
+{{- if .Values.mcInitJob.enabled }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ printf "%s-mc-init-script" (include "common.names.fullname" .) | trunc 63 | trimSuffix "-" }}
+  namespace: {{ include "common.names.namespace" . | quote }}
+  labels: {{- include "common.labels.standard" ( dict "customLabels" .Values.commonLabels "context" $ ) | nindent 4 }}
+    app.kubernetes.io/component: m8flow-minio
+  {{- if .Values.commonAnnotations }}
+  annotations: {{- include "common.tplvalues.render" ( dict "value" .Values.commonAnnotations "context" $ ) | nindent 4 }}
+  {{- end }}
+data:
+  minio_mc_init.sh: |
+    #!/bin/sh
+    set -e
+
+    echo "Waiting for MinIO..."
+    MC_USER="${MINIO_ROOT_USER}"
+    MC_PASS="${MINIO_ROOT_PASSWORD}"
+    MC_SERVICE_URL="${MINIO_SERVICE_URL}"
+    until mc alias set local "$MC_SERVICE_URL" "$MC_USER" "$MC_PASS" >/dev/null 2>&1; do
+      sleep 1
+    done
+    echo "MinIO is ready."
+
+    mc mb -p local/m8flow-process-models >/dev/null 2>&1 || true
+    echo "Bucket ensured: m8flow-process-models"
+    mc mb -p local/m8flow-templates >/dev/null 2>&1 || true
+    echo "Bucket ensured: m8flow-templates"
+{{- end }}
