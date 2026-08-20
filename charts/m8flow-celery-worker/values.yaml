@@ -419,8 +419,8 @@ resourcesPreset: "small"
 ##
 resources:
   limits:
-    cpu: 200m
-    memory: 1Gi
+    cpu: 500m
+    memory: 1.5Gi
   requests:
     cpu: 100m
     memory: 512Mi
