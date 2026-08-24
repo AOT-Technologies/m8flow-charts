@@ -35,8 +35,8 @@ helm upgrade --install m8flow-mcp-server-service charts/m8flow-mcp-server-servic
   --set-string ingress.annotations."alb\.ingress\.kubernetes\.io/listen-ports"='[{"HTTP":80}\,{"HTTPS":443}]' \
   --set-string ingress.annotations."alb\.ingress\.kubernetes\.io/group\.name"="m8flow-demo" \
   --set-string ingress.annotations."alb\.ingress\.kubernetes\.io/group\.order"="40" \
-  --set mcp.oidc.baseUrl="https://demo.m8flow.ai/mcp" \
-  --set mcp.oidc.issuerUrl="https://demo.m8flow.ai/realms/m8flow"
+  --set mcp.oidc.baseUrl="https://demo.m8flow.ai" \
+  --set mcp.oidc.issuerUrl="https://demo.m8flow.ai"
 ```
 
 ## Resource Requests and Limits
