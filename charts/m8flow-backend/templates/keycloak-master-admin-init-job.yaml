@@ -1,0 +1,74 @@
+{{- if .Values.keycloakMasterAdminInit.enabled }}
+{{- /*
+Runs the backend's own m8flow-backend/bin/ensure_keycloak_master_super_admin.sh
+after every install/upgrade, as docker compose does with its
+keycloak-master-admin-init service. The script:
+  - ensures the master-realm `m8flow-backend` client (secret, redirect and
+    post-logout URIs), the `super-admin` role, its mapper and the grant;
+  - reconciles the shared realm's spoke client (id, secret, URIs), which
+    `--import-realm` never updates once the realm exists.
+It needs kcadm.sh, so it runs in the m8flow-keycloak image; the script itself
+ships in the backend image, so an init container copies it across.
+*/}}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ printf "%s-keycloak-master-admin-init" (include "common.names.fullname" .) | trunc 63 | trimSuffix "-" }}
+  namespace: {{ include "common.names.namespace" . | quote }}
+  labels: {{- include "common.labels.standard" (dict "customLabels" .Values.commonLabels "context" $) | nindent 4 }}
+    app.kubernetes.io/component: m8flow-backend-keycloak-master-admin-init
+  annotations:
+    helm.sh/hook: post-install,post-upgrade
+    helm.sh/hook-weight: "5"
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  backoffLimit: 2
+  activeDeadlineSeconds: {{ .Values.keycloakMasterAdminInit.activeDeadlineSeconds }}
+  template:
+    metadata:
+      labels: {{- include "common.labels.standard" (dict "customLabels" .Values.podLabels "context" $) | nindent 8 }}
+        app.kubernetes.io/component: m8flow-backend-keycloak-master-admin-init
+    spec:
+      restartPolicy: Never
+      serviceAccountName: {{ template "m8flow-backend.serviceAccountName" . }}
+      {{- include "m8flow-backend.imagePullSecrets" . | nindent 6 }}
+      volumes:
+        - name: scripts
+          emptyDir: {}
+      initContainers:
+        - name: copy-script
+          image: {{ include "m8flow-backend.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy | quote }}
+          command:
+            - /bin/sh
+            - -ec
+            - cp /app/m8flow-backend/bin/ensure_keycloak_master_super_admin.sh /scripts/
+          volumeMounts:
+            - name: scripts
+              mountPath: /scripts
+      containers:
+        - name: keycloak-master-admin-init
+          image: {{ required "keycloakMasterAdminInit.image is required: the m8flow-keycloak image (it provides kcadm.sh)" .Values.keycloakMasterAdminInit.image | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy | quote }}
+          command: ["/bin/sh", "/scripts/ensure_keycloak_master_super_admin.sh"]
+          # Same settings as the backend (public URLs, realm names, client id)
+          # plus the Keycloak admin and client secrets from existingSecret.
+          envFrom:
+            - configMapRef:
+                name: {{ include "common.names.fullname" . }}
+            - secretRef:
+                name: {{ required "existingSecret is required" .Values.existingSecret | quote }}
+          env:
+            - name: KEYCLOAK_INTERNAL_URL
+              value: {{ .Values.keycloakMasterAdminInit.keycloakInternalUrl | quote }}
+          volumeMounts:
+            - name: scripts
+              mountPath: /scripts
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+{{- end }}

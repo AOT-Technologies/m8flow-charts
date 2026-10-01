@@ -74,3 +74,11 @@ Create the name of the service account to use
 {{- default "default" .Values.serviceAccount.name }}
 {{- end }}
 {{- end }}
+
+{{/*
+Secret the StatefulSet reads its credentials from: auth.existingSecret when set
+(created outside Helm, e.g. from AWS Secrets Manager), else the chart's own.
+*/}}
+{{- define "m8flow-iam.secretName" -}}
+{{- default (include "common.names.fullname" .) .Values.auth.existingSecret -}}
+{{- end -}}

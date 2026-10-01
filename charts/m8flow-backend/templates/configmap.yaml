@@ -9,69 +9,11 @@ metadata:
   annotations: {{- include "common.tplvalues.render" ( dict "value" .Values.commonAnnotations "context" $ ) | nindent 4 }}
   {{- end }}
 data:
-  # These are required (not defaulted): every field below is a public,
-  # externally-reachable URL specific to your domain/ingress. Left empty,
-  # the backend deploys and looks healthy but every login attempt fails
-  # with a cryptic 500 (SecurityException: Disallowed protocol) - this is
-  # exactly the bug that cost hours to root-cause; fail at install time
-  # instead of at first login.
-  KEYCLOAK_URL: {{ required "keycloak.url is required (e.g. https://<your-domain>) - Keycloak's externally-reachable base URL, used to build browser-facing OIDC redirects" .Values.keycloak.url | quote }}
-  M8FLOW_KEYCLOAK_URL: {{ required "keycloak.url is required" .Values.keycloak.url | quote }}
-  KEYCLOAK_HOSTNAME: {{ required "keycloak.hostname is required (e.g. https://<your-domain>)" .Values.keycloak.hostname | quote }}
-
-  M8FLOW_BACKEND_CONNECTOR_PROXY_URL: {{ .Values.backend.connectorProxyUrl | quote }}
-  M8FLOW_BACKEND_OPEN_ID_SERVER_URL: {{ required "backend.openIdServerUrl is required (e.g. https://<your-domain>/realms/m8flow)" .Values.backend.openIdServerUrl | quote }}
-  M8FLOW_BACKEND_OPEN_ID_CLIENT_ID: {{ required "backend.openIdClientId is required" .Values.backend.openIdClientId | quote }}
-  M8FLOW_BACKEND_OPEN_ID_IS_AUTHORITY_FOR_USER_GROUPS: {{ .Values.backend.openIdIsAuthorityForUserGroups | quote }}
-
-  M8FLOW_BACKEND_CELERY_ENABLED: {{ .Values.backend.celeryEnabled | quote }}
-  M8FLOW_BACKEND_RUNNING_IN_CELERY_WORKER: {{ .Values.backend.runningInCeleryWorker | quote }}
-  M8FLOW_BACKEND_CORS_ALLOW_ORIGINS: {{ .Values.backend.corsAllowOrigins | quote }}
-  M8FLOW_BACKEND_ENCRYPTION_LIB: {{ .Values.backend.encryptionLib | quote }}
-  M8FLOW_BACKEND_PERMISSIONS_FILE_ABSOLUTE_PATH: {{ .Values.backend.permissionsFileAbsolutePath | quote }}
-  M8FLOW_BACKEND_URL_FOR_FRONTEND: {{ required "backend.urlForFrontend is required (e.g. https://<your-domain>)" .Values.backend.urlForFrontend | quote }}
-  M8FLOW_BACKEND_LOG_LEVEL: {{ .Values.backend.logLevel | quote }}
-  M8FLOW_BACKEND_ENV: {{ .Values.backend.env | quote }}
-  M8FLOW_BACKEND_UPGRADE_DB: {{ .Values.backend.upgradeDb | quote }}
-  M8FLOW_BACKEND_BPMN_SPEC_ABSOLUTE_DIR: {{ .Values.backend.bpmnSpecAbsoluteDir | quote }}
-  M8FLOW_BACKEND_PORT: {{ .Values.backend.port | quote }}
-  M8FLOW_BACKEND_RUN_BACKGROUND_SCHEDULER_IN_CREATE_APP: {{ .Values.backend.runBackgroundSchedulerInCreateApp | quote }}
-
-  M8FLOW_DEFAULT_TENANT_ID: {{ .Values.defaultTenantId | quote }}
-  M8FLOW_ALLOW_MISSING_TENANT_CONTEXT: {{ .Values.allowMissingTenantContext | quote }}
-
-  M8FLOW_SQLALCHEMY_ECHO: {{ .Values.sqlalchemy.echo | quote }}
-
-  M8FLOW_NATS_ENABLED: {{ .Values.nats.enabled | quote }}
-  M8FLOW_NATS_TOKEN_SALT: {{ .Values.nats.tokenSalt | quote }}
-
-  FLASK_APP: {{ .Values.flask.app | quote }}
-
-  SPIFFWORKFLOW_BACKEND_URL: {{ required "spiffworkflow.backendUrl is required (e.g. https://<your-domain>)" .Values.spiffworkflow.backendUrl | quote }}
-  SPIFFWORKFLOW_BACKEND_WSGI_PATH_PREFIX: {{ .Values.spiffworkflow.wsgiPathPrefix | quote }}
-  SPIFFWORKFLOW_BACKEND_PROXY_COUNT_FOR_PROXY_FIX: {{ .Values.spiffworkflow.proxyCountForProxyFix | quote }}
-
-  SPIFFWORKFLOW_BACKEND_AUTH_CONFIGS__0__identifier: {{ .Values.spiffworkflow.authConfigs.zero.identifier | quote }}
-  SPIFFWORKFLOW_BACKEND_AUTH_CONFIGS__0__label: {{ .Values.spiffworkflow.authConfigs.zero.label | quote }}
-  SPIFFWORKFLOW_BACKEND_AUTH_CONFIGS__0__client_id: {{ required "spiffworkflow.authConfigs.zero.clientId is required" .Values.spiffworkflow.authConfigs.zero.clientId | quote }}
-  SPIFFWORKFLOW_BACKEND_AUTH_CONFIGS__0__internal_uri: {{ required "spiffworkflow.authConfigs.zero.internalUri is required (e.g. http://m8flow-iam:6842/realms/m8flow) - the in-cluster URL backend uses for server-to-server calls to Keycloak" .Values.spiffworkflow.authConfigs.zero.internalUri | quote }}
-
-  SPIFFWORKFLOW_BACKEND_AUTH_CONFIGS__1__identifier: {{ .Values.spiffworkflow.authConfigs.one.identifier | quote }}
-  SPIFFWORKFLOW_BACKEND_AUTH_CONFIGS__1__label: {{ .Values.spiffworkflow.authConfigs.one.label | quote }}
-  SPIFFWORKFLOW_BACKEND_AUTH_CONFIGS__1__client_id: {{ .Values.spiffworkflow.authConfigs.one.clientId | quote }}
-
-  M8FLOW_APP_PUBLIC_BASE_URL: {{ required "publicBaseUrl is required (e.g. https://<your-domain>)" .Values.publicBaseUrl | quote }}
-  PREFERRED_URL_SCHEME: {{ .Values.preferredUrlScheme | quote }}
-  FORWARDED_ALLOW_IPS: {{ .Values.forwardedAllowIps | quote }}
-
-  M8FLOW_TEMPLATES_STORAGE_DIR: {{ .Values.templates.storageDir | quote }}
-  M8FLOW_LOAD_SAMPLE_TEMPLATES: {{ .Values.templates.loadSampleTemplates | quote }}
-
-  MINIO_ENDPOINT: {{ .Values.minio.endpoint | quote }} 
-
-
-
-
-
-   
-
+  {{- /*
+  Every non-secret setting, straight from .Values.config. Values may use
+  templates (e.g. "{{ .Release.Namespace }}"). Secrets never go here; they
+  come from .Values.existingSecret.
+  */}}
+  {{- range $key, $value := .Values.config }}
+  {{ $key }}: {{ tpl (toString $value) $ | quote }}
+  {{- end }}
