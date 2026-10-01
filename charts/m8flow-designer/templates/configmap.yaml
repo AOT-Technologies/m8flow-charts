@@ -1,0 +1,15 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "common.names.fullname" . }}
+  namespace: {{ include "common.names.namespace" . | quote }}
+  labels: {{- include "common.labels.standard" ( dict "customLabels" .Values.commonLabels "context" $ ) | nindent 4 }}
+    app.kubernetes.io/component: m8flow-designer
+  {{- if .Values.commonAnnotations }}
+  annotations: {{- include "common.tplvalues.render" ( dict "value" .Values.commonAnnotations "context" $ ) | nindent 4 }}
+  {{- end }}
+data:
+  M8FLOW_DESIGNER_INTERNAL_PORT: {{ .Values.containerPorts.http | quote }}
+  # nginx resolves this per request with its own resolver, which does not use
+  # the pod's DNS search list: it must be a fully-qualified service name.
+  BACKEND_BASE_URL: {{ required "backendBaseUrl is required: the in-cluster backend, e.g. http://m8flow-backend.<namespace>.svc.cluster.local:8000" (tpl .Values.backendBaseUrl .) | quote }}

@@ -9,43 +9,6 @@ metadata:
   annotations: {{- include "common.tplvalues.render" ( dict "value" .Values.commonAnnotations "context" $ ) | nindent 4 }}
   {{- end }}
 data:
-  FLASK_APP: {{ .Values.flask.app | quote }}
-  M8FLOW_BACKEND_BPMN_SPEC_ABSOLUTE_DIR: {{ .Values.bpmnSpecAbsoluteDir | quote }}
-
-  KEYCLOAK_URL: {{ .Values.m8flowIam.url | quote }}
-  M8FLOW_KEYCLOAK_URL: {{ .Values.m8flowIam.url | quote }}
-  KEYCLOAK_HOSTNAME: {{ .Values.m8flowIam.hostname | quote }}
-
-  M8FLOW_BACKEND_RUNNING_IN_CELERY_WORKER: {{ .Values.celery.runningInWorker | quote }}
-  M8FLOW_BACKEND_RUN_BACKGROUND_SCHEDULER_IN_CREATE_APP: {{ .Values.m8flowBackgroundSchedulerCreateApp | quote }}
-
-  M8FLOW_BACKEND_CELERY_BROKER_URL: {{ .Values.celery.brokerUrl | quote }}
-  M8FLOW_BACKEND_CELERY_RESULT_BACKEND: {{ .Values.celery.resultBackend | quote }}
-
-  M8FLOW_BACKEND_CELERY_FLOWER_PORT: {{ .Values.celery.flower.port | quote }}
-  # M8FLOW_BACKEND_CELERY_FLOWER_URL_PREFIX below is never actually
-  # consumed anywhere - m8flow-backend/bin/run_m8flow_celery_worker.sh's
-  # flower_args never adds a --url_prefix flag despite this env var
-  # existing, and Flower doesn't recognize this name on its own (its
-  # own env-var convention is FLOWER_*, not M8FLOW_BACKEND_CELERY_FLOWER_*).
-  # Left in place in case the app script is fixed to actually use it
-  # later, but the line below (FLOWER_URL_PREFIX) is what actually works
-  # today: Flower's Tornado app reads FLOWER_* env vars directly,
-  # independent of the wrapper script. Confirmed live - without this,
-  # Flower serves at its own root regardless of the nginx sidecar's
-  # /flower location block, so every route except the bare prefix itself
-  # 404s once actually reached through the shared ALB.
-  M8FLOW_BACKEND_CELERY_FLOWER_URL_PREFIX: {{ .Values.celery.flower.urlPrefix | quote }}
-  FLOWER_URL_PREFIX: {{ .Values.celery.flower.urlPrefix | quote }}
-
-  M8FLOW_BACKEND_UPGRADE_DB: {{ .Values.database.upgradeDb | quote }}
-  M8FLOW_BACKEND_SW_UPGRADE_DB: {{ .Values.swUpgradeDb | quote }}
-
-  REDIS_HOST: {{ .Values.redis.host | quote }}
-
-
-
-
-
-   
-
+  {{- range $key, $value := .Values.config }}
+  {{ $key }}: {{ tpl (toString $value) $ | quote }}
+  {{- end }}

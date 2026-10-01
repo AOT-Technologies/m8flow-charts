@@ -22,14 +22,32 @@ data:
       # identical 431 here without checking the upstream first.
       client_header_buffer_size 8k;
       large_client_header_buffers 4 16k;
+      # Response headers: the OAuth callback (/v1.0/login_return) sets the
+      # access, id and refresh token cookies in one response, which overflows
+      # nginx's default 4-8k header buffer ("upstream sent too big header",
+      # returned as 502 after a successful sign-in).
+      proxy_buffer_size 32k;
+      proxy_buffers 8 32k;
+      proxy_busy_buffers_size 64k;
       server {
         client_max_body_size {{ .Values.maxSizePayload }};
         listen {{ .Values.ingress.servicePort }};
-        location /api {
-          sub_filter ="/api/swaggerui/ ="/api/swaggerui/;
-          sub_filter_once off;
-          sub_filter_types application/javascript text/css text/xml text/javascript application/json text/plain;
 
+        # The backend serves /v1.0/... only; it has no /api mount. /api/ is
+        # the public prefix the ingress routes here, so strip it (the trailing
+        # slash on proxy_pass replaces the matched /api/ with /).
+        location /api/ {
+          proxy_set_header Host $http_host;
+          proxy_set_header X-Real-IP $remote_addr;
+          proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+          proxy_set_header X-Forwarded-Proto $http_x_forwarded_proto;
+          proxy_pass http://127.0.0.1:{{ .Values.containerPorts.http }}/;
+        }
+
+        # Unprefixed: the backend builds its own OAuth callback from the
+        # request host (https://<host>/v1.0/login_return), so /v1.0/ must reach
+        # it as-is.
+        location /v1.0/ {
           proxy_set_header Host $http_host;
           proxy_set_header X-Real-IP $remote_addr;
           proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
@@ -43,8 +61,7 @@ data:
           # (rendered as "http://<host>:443/..." — the wrong scheme paired
           # with the ALB's forwarded HTTPS listener port).
           proxy_set_header X-Forwarded-Proto $http_x_forwarded_proto;
-          proxy_set_header SCRIPT_NAME /webapi;
-          proxy_pass http://localhost:{{ .Values.containerPorts.http }};
+          proxy_pass http://127.0.0.1:{{ .Values.containerPorts.http }};
         }
       }
     }

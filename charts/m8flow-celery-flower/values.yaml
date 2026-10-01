@@ -215,11 +215,6 @@ ExtraContainer:
     pullPolicy: Always
     tag: "latest"
 
-## @param auth.existingSecret Existing secret containing password,username,dbname and 
-  ##
-auth:
-  existingSecret: ""
-  annotations: {}
 ## @param updateStrategy.type Set up update strategy for m8flow-celery-flower installation.
 ## Set to Recreate if you use persistent volume that cannot be mounted by more than one pods to make sure the pods is destroyed first.
 ## ref: https://kubernetes.io/docs/concepts/workloads/controllers/deployment/#strategy
@@ -529,59 +524,18 @@ autoscaling:
           value: 1
           periodSeconds: 300
 
-flask:
-  app: "spiffworkflow_backend"
-  sessionSecretKey: ""
-
-backend:
-  encryptionKey: ""
-  openIdClientSecretKey: ""
-
-database:
-  uri: ""
-  upgradeDb: "false"
-
-swUpgradeDb: "false"
-
-bpmnSpecAbsoluteDir: "/app/process_models"
-
-m8flowIam:
-  url: "http://m8flow-iam:6842/"
-  hostname: "http://m8flow-iam:6842/"
-  # Was missing entirely (only adminPassword existed) - the master-realm
-  # admin password grant this component attempts at startup always 401'd
-  # with no username sent at all. Auto-detected from m8flow-iam's live
-  # Secret the same way adminPassword is, see secrets.yaml.
-  adminUser: ""
-  adminPassword: ""
-
-celery:
-  runningInWorker: "false"
-  brokerUrl: "redis://m8flow-redis:6379/0"
-  resultBackend: "redis://m8flow-redis:6379/0"
-
-  flower:
-    # Auto-generated and preserved across upgrades - see templates/secrets.yaml.
-    # basicAuthUser defaults to "admin" if left empty; set
-    # basicAuthPassword to pin a specific password instead of generating one.
-    basicAuthUser: ""
-    basicAuthPassword: ""
-    port: "5555"
-    urlPrefix: "/flower"
-
-redis:
-  host: "m8flow-redis"
-
-minio:
-  endpoint: "http://m8flow-minio:9000"
-
-spiffworkflowBackendAuthConfigs:
-  zero:
-    uri: "http://m8flow-iam:6842/realms/m8flow"
-    internalUri: "http://m8flow-iam:6842/realms/m8flow"
-  one:
-    uri: "http://m8flow-iam:6842/realms/master"
-    internalUri: "http://m8flow-iam:6842/realms/master" 
- 
-spiffworkflowBackendUrl: "-http://m8flow-backend:6840"
-
+## @param sharedConfigMap ConfigMap with the backend's settings (public URLs,
+## Keycloak, broker, storage paths), loaded first. The m8flow-backend release's
+## own ConfigMap, so the workers can never drift from the API.
+sharedConfigMap: m8flow-backend
+## @param existingSecret Required. The same Secret as m8flow-backend's
+## existingSecret (created from AWS Secrets Manager), loaded last.
+existingSecret: ""
+## @param config Flower-only settings, rendered into this chart's ConfigMap and
+## loaded after sharedConfigMap, so they override it. The basic-auth value
+## (M8FLOW_BACKEND_CELERY_FLOWER_BASIC_AUTH, "user:password") is in existingSecret.
+config:
+  M8FLOW_BACKEND_UPGRADE_DB: "false"
+  M8FLOW_BACKEND_CELERY_FLOWER_PORT: "5555"
+  # Flower reads FLOWER_* itself; the run script adds no --url_prefix.
+  FLOWER_URL_PREFIX: /flower
