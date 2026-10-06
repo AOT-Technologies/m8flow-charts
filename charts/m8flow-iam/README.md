@@ -107,9 +107,9 @@ Exposed paths on the shared ALB (`m8flow-demo`, group order `20`):
 | `diagnosticMode.args` | Args to override all containers in the chart release | `[infinity]` |
 | `useHelmHooks` | Enable use of Helm hooks if needed, e.g. on post-install jobs | `true` |
 | `usePasswordFiles` | Mount credentials as files instead of using environment variables | `true` |
-| `image.registry` | [default: REGISTRY_NAME] Keycloak image registry | `docker.io` |
-| `image.repository` | [default: REPOSITORY_NAME/keycloak] Keycloak image repository | `m8flow/m8flow-keycloak` |
-| `image.tag` | M8flow Keycloak image version @skip image.tag Keycloak image tag (immutable tags are recommended) | `1.0.6-rc` |
+| `image.registry` | Keycloak image registry | `653405621825.dkr.ecr.us-east-2.amazonaws.com` |
+| `image.repository` | m8flow's Keycloak image, built by the m8flow repository's CI | `m8flow-keycloak` |
+| `image.tag` | Required (or `image.digest`): a released tag (X.Y.Z-rc) | `""` |
 | `image.digest` | Keycloak image digest in the way sha256:aa.... Please note this parameter, if set, will override the tag | `""` |
 | `image.pullPolicy` | Keycloak image pull policy | `IfNotPresent` |
 | `image.pullSecrets` | Keycloak image pull secrets | `[]` |

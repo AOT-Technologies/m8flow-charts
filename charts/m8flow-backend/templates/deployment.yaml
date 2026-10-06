@@ -58,7 +58,7 @@ spec:
       {{- end }}
       containers:       
         - name: m8flow-backend
-          image: {{ include "m8flow-backend.image" . }}
+          image: {{ include "m8flow-backend.image" . | quote }}
           imagePullPolicy: {{ .Values.image.pullPolicy | quote }}
           {{- if .Values.containerSecurityContext.enabled }}
           securityContext: {{- include "common.compatibility.renderSecurityContext" (dict "secContext" .Values.containerSecurityContext "context" $) | nindent 12 }}

@@ -85,13 +85,12 @@ usePasswordFiles: true
 ## @param image.debug Enable Keycloak image debug mode
 ##
 image:
-  registry: docker.io
-  # The real image is m8flow's own custom-built Keycloak (custom entrypoint,
-  # m8flow theme, realm import, mapper SPIs) — not a generic upstream/Bitnami
-  # Keycloak image. The previous defaults here ("m8flow/keycloak" at a
-  # generic Bitnami-style tag) don't exist and would fail to pull.
-  repository: m8flow/m8flow-keycloak
-  tag: 1.0.6-rc
+  registry: 653405621825.dkr.ecr.us-east-2.amazonaws.com
+  # m8flow's own Keycloak image (custom entrypoint, m8flow theme, realm
+  # import, mapper SPIs), built by the m8flow repository's CI.
+  repository: m8flow-keycloak
+  # Required (or image.digest): a released tag (X.Y.Z-rc).
+  tag: ""
   digest: ""
   ## Specify a imagePullPolicy
   ## ref: https://kubernetes.io/docs/concepts/containers/images/#pre-pulled-images

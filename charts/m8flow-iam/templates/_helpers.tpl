@@ -2,6 +2,7 @@
 Return the proper m8flow-iam image name
 */}}
 {{- define "m8flow-iam.image" -}}
+{{- $_ := required "image.tag is required: a released m8flow-keycloak tag (X.Y.Z-rc)" (coalesce .Values.image.tag .Values.image.digest) -}}
 {{ include "common.images.image" (dict "imageRoot" .Values.image "global" .Values.global) }}
 {{- end -}}
 

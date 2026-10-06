@@ -37,7 +37,7 @@ spec:
           emptyDir: {}
       initContainers:
         - name: copy-script
-          image: {{ include "m8flow-backend.image" . }}
+          image: {{ include "m8flow-backend.image" . | quote }}
           imagePullPolicy: {{ .Values.image.pullPolicy | quote }}
           command:
             - /bin/sh

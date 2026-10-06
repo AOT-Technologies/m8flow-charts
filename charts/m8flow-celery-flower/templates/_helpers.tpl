@@ -65,6 +65,7 @@ Create the name of the service account to use
     Return the proper m8flow-celery-flower image name
 */}}
 {{- define "m8flow-celery-flower.image" -}}
+{{- $_ := required "image.tag is required: a released m8flow-backend tag (X.Y.Z-rc), the same on m8flow-backend, m8flow-celery-worker and m8flow-celery-flower" (coalesce .Values.image.tag .Values.image.digest) -}}
 {{ include "common.images.image" (dict "imageRoot" .Values.image "global" .Values.global) }}
 {{- end -}}
 {{/*

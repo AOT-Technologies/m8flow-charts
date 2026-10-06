@@ -83,10 +83,10 @@ When ingress is enabled, Flower is routed under `/flower/`:
 | Parameter | Description | Default Value |
 |---|---|---|
 | `replicaCount` | Configuration parameter for `replicaCount` | `1` |
-| `image.registry` | Configuration parameter for `image.registry` | `docker.io` |
-| `image.repository` | Configuration parameter for `image.repository` | `m8flow/m8flow-backend` |
-| `image.pullPolicy` | Configuration parameter for `image.pullPolicy` | `Always` |
-| `image.tag` | Overrides the image tag whose default is the chart appVersion. MUST match m8flow-backend's tag — see the comment there. All m8flow-backend-image consumers share one DB/Alembic migration chain. | `1.0.6-rc` |
+| `image.registry` | Image registry | `653405621825.dkr.ecr.us-east-2.amazonaws.com` |
+| `image.repository` | Image repository | `m8flow-backend` |
+| `image.pullPolicy` | Image pull policy (release tags are immutable) | `IfNotPresent` |
+| `image.tag` | Required: a released tag (X.Y.Z-rc), the same on m8flow-backend, m8flow-celery-worker and m8flow-celery-flower (one database and Alembic migration chain). | `""` |
 | `image.pullSecrets` | Optionally specify an array of imagePullSecrets (secrets must be manually created in the namespace) | `[]` |
 | `nameOverride` | String to partially override common.names.fullname | `""` |
 | `fullnameOverride` | String to fully override common.names.fullname | `""` |

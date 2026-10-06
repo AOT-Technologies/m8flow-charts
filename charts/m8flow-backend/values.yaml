@@ -12,18 +12,16 @@ keycloakMasterAdminInit:
   keycloakInternalUrl: http://m8flow-iam:6842
   activeDeadlineSeconds: 600
 image:
-  registry: docker.io
-  repository: m8flow/m8flow-backend
-  pullPolicy: Always
-  # Overrides the image tag whose default is the chart appVersion.
-  # MUST match the tag used by every other m8flow-backend-image consumer
-  # (m8flow-nats-consumer, m8flow-celery-worker, m8flow-celery-flower,
-  # m8flow-notification-worker) — they all run Alembic migrations against
-  # the same database/migration chain, so a mismatched tag here means the
-  # newest one to run its migration step advances `alembic_version` past
-  # what an older tag's migration scripts recognize, and it crash-loops
-  # with "Can't locate revision identified by '<rev>'" on next restart.
-  tag: "1.0.6-rc"
+  registry: 653405621825.dkr.ecr.us-east-2.amazonaws.com
+  repository: m8flow-backend
+  # Release tags are immutable in ECR.
+  pullPolicy: IfNotPresent
+  # Required: a released tag (X.Y.Z-rc). MUST be the same on
+  # m8flow-celery-worker and m8flow-celery-flower: they run the same image
+  # against the same database and Alembic migration chain, and a newer tag
+  # that has migrated the database makes an older one crash-loop with
+  # "Can't locate revision identified by '<rev>'".
+  tag: ""
     ## Optionally specify an array of imagePullSecrets (secrets must be manually created in the namespace)
   ## ref: https://kubernetes.io/docs/tasks/configure-pod-container/pull-image-private-registry/
   ## Example:
