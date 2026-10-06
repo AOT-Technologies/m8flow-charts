@@ -57,7 +57,7 @@ spec:
       {{- end }}
       containers:
         - name: m8flow-celery-flower
-          image: {{ include "m8flow-celery-flower.image" . }}
+          image: {{ include "m8flow-celery-flower.image" . | quote }}
           imagePullPolicy: {{ .Values.image.pullPolicy | quote }}
           {{- if .Values.containerSecurityContext.enabled }}
           securityContext: {{- include "common.compatibility.renderSecurityContext" (dict "secContext" .Values.containerSecurityContext "context" $) | nindent 12 }}

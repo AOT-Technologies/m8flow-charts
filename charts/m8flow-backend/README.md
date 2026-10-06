@@ -123,10 +123,10 @@ This chart includes an automated post-install/post-upgrade Helm hook Job (`tenan
 | `replicaCount` | Configuration parameter for `replicaCount` | `1` |
 | `tenantSync.enabled` | Run a post-install/post-upgrade Job that syncs the seeded | `true` |
 | `masterAdminClientSync.enabled` | Run a post-install/post-upgrade Job that | `true` |
-| `image.registry` | Configuration parameter for `image.registry` | `docker.io` |
-| `image.repository` | Configuration parameter for `image.repository` | `m8flow/m8flow-backend` |
-| `image.pullPolicy` | Configuration parameter for `image.pullPolicy` | `Always` |
-| `image.tag` | Overrides the image tag whose default is the chart appVersion. MUST match the tag used by every other m8flow-backend-image consumer (m8flow-nats-consumer, m8flow-celery-worker, m8flow-celery-flower, m8flow-notification-worker) — they all run Alembic migrations against the same database/migration chain, so a mismatched tag here means the newest one to run its migration step advances `alembic_version` past what an older tag's migration scripts recognize, and it crash-loops with "Can't locate revision identified by '<rev>'" on next restart. | `1.0.6-rc` |
+| `image.registry` | Image registry | `653405621825.dkr.ecr.us-east-2.amazonaws.com` |
+| `image.repository` | Image repository | `m8flow-backend` |
+| `image.pullPolicy` | Image pull policy (release tags are immutable) | `IfNotPresent` |
+| `image.tag` | Required: a released tag (X.Y.Z-rc), the same on m8flow-backend, m8flow-celery-worker and m8flow-celery-flower (one database and Alembic migration chain). | `""` |
 | `image.pullSecrets` | Optionally specify an array of imagePullSecrets (secrets must be manually created in the namespace) | `[]` |
 | `nameOverride` | String to partially override common.names.fullname | `""` |
 | `fullnameOverride` | String to fully override common.names.fullname | `""` |

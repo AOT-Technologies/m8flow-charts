@@ -93,7 +93,7 @@ spec:
       {{- end }}
       containers:
         - name: m8flow-iam
-          image: {{ template "m8flow-iam.image" . }}
+          image: {{ include "m8flow-iam.image" . | quote }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           {{- if .Values.lifecycleHooks }}
           lifecycle: {{- include "common.tplvalues.render" (dict "value" .Values.lifecycleHooks "context" .) | nindent 12 }}

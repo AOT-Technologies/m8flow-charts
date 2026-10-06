@@ -74,6 +74,7 @@ Return true if a configmap object should be created
     Return the proper m8flow-celery-worker image name
 */}}
 {{- define "m8flow-celery-worker.image" -}}
+{{- $_ := required "image.tag is required: a released m8flow-backend tag (X.Y.Z-rc), the same on m8flow-backend, m8flow-celery-worker and m8flow-celery-flower" (coalesce .Values.image.tag .Values.image.digest) -}}
 {{ include "common.images.image" (dict "imageRoot" .Values.image "global" .Values.global) }}
 {{- end -}}
 

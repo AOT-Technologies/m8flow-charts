@@ -1,12 +1,12 @@
 replicaCount: 1
 image:
-  registry: docker.io
-  repository: m8flow/m8flow-backend
-  pullPolicy: Always
-  # Overrides the image tag whose default is the chart appVersion.
-  # MUST match m8flow-backend's tag — see the comment there. All
-  # m8flow-backend-image consumers share one DB/Alembic migration chain.
-  tag: "1.0.6-rc"
+  registry: 653405621825.dkr.ecr.us-east-2.amazonaws.com
+  repository: m8flow-backend
+  # Release tags are immutable in ECR.
+  pullPolicy: IfNotPresent
+  # Required: a released tag (X.Y.Z-rc), the same as m8flow-backend's (see
+  # the comment there: they share one database and Alembic migration chain).
+  tag: ""
     ## Optionally specify an array of imagePullSecrets (secrets must be manually created in the namespace)
   ## ref: https://kubernetes.io/docs/tasks/configure-pod-container/pull-image-private-registry/
   ## Example:

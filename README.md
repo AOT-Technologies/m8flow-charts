@@ -1,84 +1,114 @@
 # m8flow-charts
 
-Helm charts for deploying the m8flow platform onto Kubernetes. This repo owns
-**app-layer** deployment only — the AWS/EKS platform itself (VPC, cluster,
-RDS, EFS, IAM) lives in [`m8flow-deployment`](https://github.com/AOT-Technologies/m8flow-deployment)
-(branch `eks-infra`), and application source lives in
-[`m8flow`](https://github.com/AOT-Technologies/m8flow). This repo is the
-middle layer: it turns the images that repo builds into running Kubernetes
-workloads on the cluster that repo provisions.
+Helm charts for running m8flow on Kubernetes (EKS `m8flow-eks`). This repo
+owns the app layer only:
 
-Full day-2 operations reference: **[`docs/operations-guide.md`](docs/operations-guide.md)**
-— read that before touching anything in a real environment. This file is
-just quick-start + orientation.
+- the platform (VPC, cluster, RDS, EFS, IAM, ECR) and each environment's
+  values and secrets script live in
+  [`m8flow-deployment`](https://github.com/AOT-Technologies/m8flow-deployment);
+- the application source and its CI/CD (image builds, releases, deploys) live
+  in [`m8flow`](https://github.com/AOT-Technologies/m8flow).
 
-## Repo layout
+How to deploy next-gen into an environment, step by step:
+[`m8flow-deployment/docs/next-gen-app-deployment.md`](https://github.com/AOT-Technologies/m8flow-deployment/blob/eks-infra/docs/next-gen-app-deployment.md).
 
-```
-charts/
-├── common/                      # Library chart (Bitnami-style helpers) — not deployable itself, every other chart depends on it
-├── m8flow-redis/                # In-cluster cache/broker — no external deps
-├── m8flow-minio/                # In-cluster S3-compatible object storage
-├── m8flow-nats/                 # In-cluster message broker
-├── m8flow-nats-ui/               # NATS monitoring UI (nats-nui/nui) — optional, internal-only
-├── m8flow-connector-proxy/      # SMTP/Slack attachment proxy — standalone
-├── m8flow-iam/                   # Keycloak (custom m8flow image, realm auto-imported) — install before the backend-family charts
-├── m8flow-backend/               # Main API (SpiffWorkflow/Flask) — the "backend-family" charts below all import this app internally
-├── m8flow-nats-consumer/         # Consumes NATS events → imports the FULL backend app internally
-├── m8flow-celery-worker/         # Async task worker → reuses the backend image
-├── m8flow-celery-flower/         # Celery monitoring UI → reuses the backend image
-├── m8flow-notification-worker/   # Notification sweep/dispatch → reuses the backend image, cloned from nats-consumer's chart
-├── m8flow-mcp-server-service/    # MCP server for AI-agent access to the API — standalone, own image
-├── m8flow-frontend/               # React UI — install last, shares the ALB with backend/iam
-└── m8flow-postgresql/             # NOT USED in this environment — see below
+## Two lines of the app
+
+| Line | m8flow branch | Where it runs | Charts |
+|---|---|---|---|
+| **next-gen** | `refactor/next-gen` | dev | backend, celery-worker, celery-flower **2.x**; designer **1.x**; iam **1.1+** |
+| **1.0.x** (legacy) | `main` | demo, QA | the `*-1.0.0` chart releases |
+
+The 2.x charts do not fit the 1.0.x app (they need `existingSecret` and the
+next-gen configuration). Until demo and QA move to next-gen, upgrade them from
+the 1.0.0 release packages, not from a checkout of `main`:
+
+```bash
+gh release download m8flow-backend-1.0.0 --repo AOT-Technologies/m8flow-charts
 ```
 
-Five charts (`m8flow-backend`, `m8flow-nats-consumer`, `m8flow-celery-worker`,
-`m8flow-celery-flower`, `m8flow-notification-worker`) are referred to
-throughout the docs as the **"backend-family" charts** — they all boot the
-same Flask/SpiffWorkflow application internally (`from m8flow_backend.app
-import app`, not a lightweight client), so they share almost their entire
-config surface (database URI, encryption key, session key, NATS URL,
-Keycloak URLs) and must be kept in lockstep on `image.tag` (see operations
-guide §6's Alembic version-skew entry for what happens if they drift).
+## Charts
 
-`m8flow-postgresql` exists in this repo but **is not installed** here — this
-environment uses the RDS Postgres instance `m8flow-deployment` provisions
-instead (`modules/rds`), with two logical databases (`m8flow`, `m8flow_keycloak`)
-on it. Keep this in mind if you ever see it in `charts/` and wonder why it's
-never in `helm list` output.
+| Chart | What it runs | Line |
+|---|---|---|
+| `common` | Library chart (helpers); every chart depends on it | both |
+| `m8flow-iam` | Keycloak: m8flow's image (theme, realm import, mapper SPIs) | both |
+| `m8flow-backend` | The API (`/v1.0`). An nginx sidecar strips `/api`, so the ALB serves it at `/api/*` and `/v1.0/*` (login callback). Runs the database migrations; its init Job ensures Keycloak's master super-admin | next-gen (2.x) |
+| `m8flow-celery-worker` | Background tasks, same image as the backend | next-gen (2.x) |
+| `m8flow-celery-flower` | Celery monitoring UI, same image as the backend | next-gen (2.x) |
+| `m8flow-designer` | The UI, at `/` | next-gen |
+| `m8flow-connector-proxy` | The old Spiff connector proxy. next-gen's default is `m8flow-node-wire-proxy`, which has no chart yet (its image can't be built in CI until its wheels are available); until then this one stands in | both |
+| `m8flow-redis`, `m8flow-minio`, `m8flow-nats`, `m8flow-nats-ui` | Shared services | both |
+| `m8flow-n8n`, `m8flow-jira-mcp` | n8n and the Atlassian MCP server | both |
+| `m8flow-mcp-server-service` | m8flow's MCP server. Not updated for the next-gen API yet (it still calls the old suspend and terminate paths) | 1.0.x |
+| `m8flow-frontend` | The old UI, replaced by `m8flow-designer` | 1.0.x |
+| `m8flow-nats-consumer`, `m8flow-notification-worker` | NATS event consumer and notification worker. Not ported to next-gen yet | 1.0.x |
+| `m8flow-postgresql` | Not used: environments use RDS | none |
+
+## Images
+
+next-gen images are in ECR, `653405621825.dkr.ecr.us-east-2.amazonaws.com`
+(`m8flow-backend`, `m8flow-designer`, `m8flow-keycloak`,
+`m8flow-connector-proxy`), built and pushed by the m8flow repository's
+**Release** workflow at `X.Y.Z-rc` tags. Tags are immutable, so the charts
+default to `pullPolicy: IfNotPresent`.
+
+`image.tag` has no default in the next-gen charts: an install without one
+fails with a clear message instead of running an old image.
+`m8flow-backend`, `m8flow-celery-worker` and `m8flow-celery-flower` must use
+the **same** tag: they share one database and Alembic migration chain, and an
+older image crash-loops once a newer one has migrated the database.
+
+## Configuration and secrets (next-gen)
+
+- **Values:** one file per chart and environment in `m8flow-deployment`,
+  `k8s/helm-values/<env>/`. They hold no secrets.
+- **Secrets:** two Kubernetes Secrets, created from AWS Secrets Manager
+  (`m8flow-<env>-app-secrets`) by `m8flow-deployment/scripts/m8flow-app-secrets.py`:
+  - `m8flow-app-secrets`, read by backend, celery-worker and celery-flower
+    (`existingSecret`);
+  - `m8flow-iam-secrets`, read by m8flow-iam (`auth.existingSecret`).
 
 ## Prerequisites
 
 ```bash
 aws eks update-kubeconfig --region ca-central-1 --name m8flow-eks
-kubectl config current-context   # should show the m8flow-eks cluster ARN
-
-helm repo add bitnami https://charts.bitnami.com/bitnami
-helm repo update
+helm dependency build charts/<chart>     # fetches `common`; after any Chart.yaml change too
 ```
 
-Every chart here depends on a `common` library chart pulled from
-`oci://registry-1.docker.io/m8flow/common` (or, for `m8flow-connector-proxy`
-specifically, `bitnami`'s public `common` chart — it's the one chart that
-didn't get migrated to the m8flow-branded library). **Before installing or
-upgrading any chart**, fetch its dependency:
+## Install order (next-gen)
+
+1. Shared services, if the namespace doesn't have them: `m8flow-redis`,
+   `m8flow-minio`, `m8flow-nats` (`m8flow-nats-ui` optional).
+2. The two Secrets (the secrets script).
+3. `m8flow-iam`. Wait for "Realm configuration complete" in its log, not just
+   a Running pod: the realm setup takes several minutes.
+4. `m8flow-backend`.
+5. `m8flow-celery-worker`, `m8flow-celery-flower`.
+6. `m8flow-connector-proxy`.
+7. `m8flow-designer`, last. Its ALB rule at `/` has `group.order` 100, after
+   the backend (10) and Keycloak (20).
+
+For example:
 
 ```bash
-helm dependency build charts/<chart-name>
-# or, if you see "lock file out of sync":
-helm dependency update charts/<chart-name>
+helm upgrade --install m8flow-backend charts/m8flow-backend -n dev \
+  -f ../m8flow-deployment/k8s/helm-values/dev/m8flow-backend.yaml
 ```
 
-## Deployment order
+## Upgrading
 
-Dependencies matter here — install in this order (full commands with every
-required value: `docs/operations-guide.md` §5):
+- **Images:** deploy a released image with the component's workflow in the
+  m8flow repository (manual dispatch). It patches the image and checks
+  health; in dev it also rolls back to the previous image if the check fails.
+- **Charts or values:** `helm upgrade` as above. After any CD deploy, first set
+  `image.tag` in the values file to the running tag, or the upgrade rolls the
+  image back, and add `--force-conflicts` (Helm 4 applies server-side, and the
+  CD patch owns the image field).
 
-1. **`m8flow-redis`**, **`m8flow-minio`**, **`m8flow-nats`**, **`m8flow-nats-ui`** — no dependencies on each other or anything else
-2. **`m8flow-connector-proxy`** — standalone
-3. **`m8flow-iam`** (Keycloak) — needs RDS (`m8flow_keycloak` db). **Install before the backend-family charts below** — they auto-detect Keycloak's bootstrap admin credentials from this release's own Secret, and need real Keycloak URLs pointing at a realm that already exists (see operations guide §4a)
-4. **`m8flow-backend`** — needs redis, minio, nats, RDS, and `m8flow-iam` all reachable
-5. **`m8flow-nats-consumer`**, **`m8flow-celery-worker`**, **`m8flow-celery-flower`**, **`m8flow-notification-worker`** — all import the backend app internally (the "backend-family" charts, see "Repo layout" above), need the exact same config surface as `m8flow-backend` — install backend first so you can point these at the identical secret values
-6. **`m8flow-mcp-server-service`** — standalone, needs the Keycloak client secret backend uses
-7. **`m8flow-frontend`** — install last; its ALB rule must sort after backend's and iam's more specific paths (operations guide §5's frontend section explains why)
+## Releasing a chart
+
+A merge to `main` runs `release-charts.yaml`: every changed chart whose
+`version` has no release yet is packaged and published as a GitHub Release
+(`<chart>-<version>`). Bump `version` in `Chart.yaml` with every change, or the
+release is skipped.
