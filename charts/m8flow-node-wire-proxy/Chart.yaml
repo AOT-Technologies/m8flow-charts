@@ -1,0 +1,7 @@
+apiVersion: v2
+name: m8flow-node-wire-proxy
+description: m8flow's connector proxy on the node-wire runtime (next-gen's default). The backend calls it for Service Task connectors (HTTP, GitHub, n8n, SMTP, Slack, Salesforce, Stripe, Postgres).
+icon: "https://raw.githubusercontent.com/AOT-Technologies/m8flow/refs/heads/main/docs/images/m8flow_logo.png"
+type: application
+version: 1.0.0
+appVersion: "next-gen"

@@ -37,10 +37,11 @@ gh release download m8flow-backend-1.0.0 --repo AOT-Technologies/m8flow-charts
 | `m8flow-celery-worker` | Background tasks, same image as the backend | next-gen (2.x) |
 | `m8flow-celery-flower` | Celery monitoring UI, same image as the backend | next-gen (2.x) |
 | `m8flow-designer` | The UI, at `/` | next-gen |
-| `m8flow-connector-proxy` | The old Spiff connector proxy. next-gen's default is `m8flow-node-wire-proxy`, which has no chart yet (its image can't be built in CI until its wheels are available); until then this one stands in | both |
+| `m8flow-node-wire-proxy` | next-gen's connector proxy, on the node-wire runtime. Needs the shared connector-proxy API key | next-gen |
+| `m8flow-connector-proxy` | The old Spiff connector proxy, replaced by `m8flow-node-wire-proxy` on next-gen | 1.0.x |
 | `m8flow-redis`, `m8flow-minio`, `m8flow-nats`, `m8flow-nats-ui` | Shared services | both |
 | `m8flow-n8n`, `m8flow-jira-mcp` | n8n and the Atlassian MCP server | both |
-| `m8flow-mcp-server-service` | m8flow's MCP server. Not updated for the next-gen API yet (it still calls the old suspend and terminate paths) | 1.0.x |
+| `m8flow-mcp-server-service` | m8flow's MCP server. For next-gen: `mcp.m8flowApiUrl` without `/api` (the MCP adds `/v1.0`), and `existingSecret` with the `m8flow-backend` client secret | both |
 | `m8flow-frontend` | The old UI, replaced by `m8flow-designer` | 1.0.x |
 | `m8flow-nats-consumer`, `m8flow-notification-worker` | NATS event consumer and notification worker. Not ported to next-gen yet | 1.0.x |
 | `m8flow-postgresql` | Not used: environments use RDS | none |
@@ -85,7 +86,7 @@ helm dependency build charts/<chart>     # fetches `common`; after any Chart.yam
    a Running pod: the realm setup takes several minutes.
 4. `m8flow-backend`.
 5. `m8flow-celery-worker`, `m8flow-celery-flower`.
-6. `m8flow-connector-proxy`.
+6. `m8flow-node-wire-proxy`.
 7. `m8flow-designer`, last. Its ALB rule at `/` has `group.order` 100, after
    the backend (10) and Keycloak (20).
 
