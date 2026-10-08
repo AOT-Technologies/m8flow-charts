@@ -1,0 +1,51 @@
+replicaCount: 1
+
+image:
+  registry: 653405621825.dkr.ecr.us-east-2.amazonaws.com
+  repository: m8flow-node-wire-proxy
+  # Required: a released tag (X.Y.Z-rc).
+  tag: ""
+  # Release tags are immutable in ECR.
+  pullPolicy: IfNotPresent
+
+# Secret holding M8FLOW_CONNECTOR_PROXY_API_KEY, the key the backend sends as
+# X-M8FLOW-Connector-Proxy-Key. Required: the proxy refuses to start without
+# it, so /v1 is never an open outbound HTTP relay. The backend must have the
+# same value (m8flow-deployment/scripts/m8flow-app-secrets.py builds both).
+existingSecret: ""
+apiKeySecretKey: M8FLOW_CONNECTOR_PROXY_API_KEY
+
+# Port the proxy listens on; the backend's M8FLOW_BACKEND_CONNECTOR_PROXY_URL
+# points at http://<release>:<port>.
+port: 6844
+
+# Connectors this proxy will run (NW_ALLOWED_CONNECTORS).
+allowedConnectors: "http_generic,m8flow_github,m8flow_n8n,m8flow_smtp,m8flow_slack,m8flow_salesforce,m8flow_stripe,m8flow_postgres"
+# Uvicorn workers (UVICORN_WORKERS) and per-call timeout in seconds (NW_TIMEOUT).
+workers: 2
+timeoutSeconds: 30
+
+# Extra environment variables, as name: value.
+extraEnv: {}
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 256Mi
+  limits:
+    cpu: 500m
+    memory: 512Mi
+
+# The image runs as root; it needs no Linux capabilities (port > 1024).
+containerSecurityContext:
+  allowPrivilegeEscalation: false
+  capabilities:
+    drop: ["ALL"]
+
+service:
+  type: ClusterIP
+
+nodeSelector: {}
+tolerations: []
+affinity: {}
+podAnnotations: {}
