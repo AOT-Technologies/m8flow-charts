@@ -58,7 +58,7 @@ Exposed on the shared ALB under path `/mcp/*`:
 - **Path**: `/mcp/*`
 - **Port**: 8001
 - **ALB Ingress Group**: Shared ALB (`m8flow-demo`), group order `40`
-- **Health Check**: `GET /mcp/health` or `GET /health`
+- **Health Check**: `GET /mcp/health` or `GET /health`. The ALB health check defaults to `/health` (`/` returns 404)
 
 ## Parameters
 
@@ -208,8 +208,8 @@ Exposed on the shared ALB under path `/mcp/*`:
 | `mcp.keycloak.realm` | M8flow-mcp-server-service application configuration | `m8flow` |
 | `mcp.keycloak.clientId` | Keycloak client used by the MCP server - reuses the | `m8flow-backend` |
 | `mcp.keycloak.clientSecret` | Required for browser (OIDC) login - same secret | `""` |
-| `mcp.oidc.baseUrl` | / issuerUrl Public URL this MCP server is reached at | `""` |
-| `mcp.oidc.issuerUrl` | Required only for browser-based OIDC login (remote mode). Leave empty to use bearer-token auth instead. | `""` |
+| `mcp.oidc.baseUrl` | Public URL of this MCP server for browser OIDC login: the bare host (`https://<host>`), not `<host>/mcp`. The MCP serves `/authorize`, `/token` and `/register` at the host root and advertises them from this value | `""` |
+| `mcp.oidc.issuerUrl` | Issuer this MCP server advertises: the same bare host as `baseUrl` (not the Keycloak realm URL). Leave both empty to use bearer-token auth instead | `""` |
 | `mcp.oidc.redirectPath` | Required only for browser-based OIDC login (remote mode). Leave empty to use bearer-token auth instead. | `/oauth/callback` |
 | `mcp.oidc.requireConsent` | Required only for browser-based OIDC login (remote mode). Leave empty to use bearer-token auth instead. | `false` |
 | `mcp.requiredScopes` | M8flow-mcp-server-service application configuration | `openid,profile,email` |

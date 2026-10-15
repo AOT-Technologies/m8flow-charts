@@ -1,7 +1,7 @@
 apiVersion: v2
 name: m8flow-mcp-server-service
 description: Standalone Model Context Protocol (MCP) server for m8flow that exposes platform REST API endpoints and process execution capabilities as structured MCP tools over HTTP for AI agents.
-version: 1.0.0
+version: 1.1.0
 type: application
 appVersion: "v1.0.0"
 dependencies:

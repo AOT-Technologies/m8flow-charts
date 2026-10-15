@@ -301,7 +301,10 @@ ingress:
   ##   kubernetes.io/ingress.class: nginx
   ##   cert-manager.io/cluster-issuer: cluster-issuer-name
   ##
-  annotations: {}
+  ## The MCP answers / with 404, so an ALB checking / marks every target
+  ## unhealthy (and only serves it by failing open). Its health endpoint is /health.
+  annotations:
+    alb.ingress.kubernetes.io/healthcheck-path: /health
   ## nginx.ingress.kubernetes.io/proxy-body-size: 50M
   ## if openshift add annotation
   ## haproxy.router.openshift.io/max-body-size=50m
@@ -614,7 +617,10 @@ mcp:
 
   ## @param mcp.oidc.baseUrl / issuerUrl Public URL this MCP server is reached at -
   ## required only for browser-based OIDC login (remote mode). Leave empty to use
-  ## bearer-token auth instead.
+  ## bearer-token auth instead. Use the bare host (https://<host>) for both, not
+  ## <host>/mcp or the Keycloak realm URL: the MCP is its own OAuth server and
+  ## serves /authorize, /token and /register at the host root, and it builds the
+  ## advertised endpoints from baseUrl. With /mcp they would all 404.
   ##
   oidc:
     baseUrl: ""
