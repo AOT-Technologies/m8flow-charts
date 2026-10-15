@@ -62,17 +62,22 @@ Create the name of the service account to use
 {{- end }}
 
 {{/*
+Return true if a configmap object should be created
+*/}}
+{{- define "m8flow-notification-worker.createConfigmap" -}}
+{{- if and .Values.configuration (not .Values.existingConfigmap) }}
+    {{- true -}}
+{{- end -}}
+{{- end -}}
+
+{{/*
     Return the proper m8flow-notification-worker image name
 */}}
 {{- define "m8flow-notification-worker.image" -}}
+{{- $_ := required "image.tag is required: a released m8flow-backend tag (X.Y.Z-rc), the same as m8flow-backend's" (coalesce .Values.image.tag .Values.image.digest) -}}
 {{ include "common.images.image" (dict "imageRoot" .Values.image "global" .Values.global) }}
 {{- end -}}
-{{/*
-Return the proper m8flow-notification-worker side car nginx image name
-*/}}
-{{- define "m8flow-notification-worker.nginx.image" -}}
-{{ include "common.images.image" (dict "imageRoot" .Values.ExtraContainer.image "global" .Values.global) }}
-{{- end -}}
+
 
 {{/*
 Return the proper Docker Image Registry Secret Names

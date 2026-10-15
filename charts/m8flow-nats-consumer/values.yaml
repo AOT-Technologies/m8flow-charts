@@ -1,12 +1,12 @@
 replicaCount: 1
 image:
-  registry: docker.io
-  repository: m8flow/m8flow-backend
-  pullPolicy: Always
-  # Overrides the image tag whose default is the chart appVersion.
-  # MUST match m8flow-backend's tag — see the comment there. All
-  # m8flow-backend-image consumers share one DB/Alembic migration chain.
-  tag: "1.0.6-rc"
+  registry: 653405621825.dkr.ecr.us-east-2.amazonaws.com
+  repository: m8flow-backend
+  # Release tags are immutable in ECR.
+  pullPolicy: IfNotPresent
+  # Required: a released tag (X.Y.Z-rc), the same as m8flow-backend's (see
+  # the comment there: they share one database and Alembic migration chain).
+  tag: ""
     ## Optionally specify an array of imagePullSecrets (secrets must be manually created in the namespace)
   ## ref: https://kubernetes.io/docs/tasks/configure-pod-container/pull-image-private-registry/
   ## Example:
@@ -167,10 +167,12 @@ containerSecurityContext:
 command:
   - sh
   - -c
+  # Off with the backend's M8FLOW_NATS_ENABLED (from sharedConfigMap), as in
+  # docker-compose.
   - |
     if [ "$M8FLOW_NATS_ENABLED" = "true" ]; then
-      PYTHONPATH=/app:/app/m8flow-backend/src:/app/spiffworkflow-backend/src \
-      exec python m8flow-nats-consumer/consumer.py
+      PYTHONPATH=/app:/app/m8flow-backend/src \
+      exec python m8flow-nats-consumer/trigger_event_consumer.py
     else
       echo "M8FLOW_NATS_ENABLED is not true. Consumer idling."
       exec tail -f /dev/null
@@ -181,6 +183,9 @@ args: []
 ## @param lifecycleHooks for the m8flow-nats-consumer container(s) to automate configuration before or after startup
 ##
 lifecycleHooks: {}
+#  postStart:
+#    exec:
+#      command: ["/bin/sh", "-c", "envsubst < /tmp/{{.Chart.Name}}-config.template/config.js > {{.Values.config_path}}/config.js;" ]
 automountServiceAccountToken: true
 ## @param extraEnvVars Extra environment variables to be set on formsflow documents-api container
 ## Example:
@@ -201,25 +206,59 @@ extraEnvVarsCM: ""
 ##     configMap:
 ##       name: myconfigmap
 ##
-extraVolumes: {}
+## process_models/templates now use their own dedicated processModels/
+## templates.persistence fields below - this field is a generic escape
+## hatch for anything else.
+extraVolumes: []
 ## @param extraVolumeMounts Array to add extra mounts (normally used with extraVolumes, evaluated as a template)
 ## extraVolumeMounts:
 ##   - mountPath: /opt/bitnami/desired-path
 ##     name: myvolume
 ##     readOnly: true
 ##
-extraVolumeMounts: {}
+extraVolumeMounts: []
+
+## This component needs to see the exact same process_models files
+## m8flow-backend and the workers write, not its own private,
+## wiped-on-restart copy - same shared, statically-provisioned EFS PVC,
+## same persistence.existingClaim mechanism as those two charts (see
+## m8flow-deployment/k8s/efs-shared-volumes.yaml for how the PVC is
+## provisioned). Mount path must match bpmnSpecAbsoluteDir exactly (both
+## default to /app/process_models) - the app reads/writes at whatever that
+## config value says, not wherever a volume happens to be mounted.
+processModels:
+  persistence:
+    enabled: true
+    # Existing PVC (required when enabled=true - see templates/deployment.yaml's fail() guard)
+    existingClaim: ""
+    subPath: ""
+    storageClass: ""
+    annotations: {}
+    labels: {}
+    accessModes:
+      - ReadWriteOnce
+    size: 2Gi
+    selector: {}
+
+## Same sharing rationale as processModels above - shared with m8flow-backend
+## and the workers via the same PVC. Mount path (/app/templates,
+## hardcoded in templates/deployment.yaml) must match what the app itself
+## expects - this chart has no separate "templates storage dir" config value
+## the way backend's templates.storageDir is, the app-side path is fixed.
+templates:
+  persistence:
+    enabled: true
+    existingClaim: ""
+    subPath: ""
+    storageClass: ""
+    annotations: {}
+    labels: {}
+    accessModes:
+      - ReadWriteOnce
+    size: 2Gi
+    selector: {}
 
 
-
-## sidecars configuration
-sidecars: {}
-ExtraContainer: {}
-## @param auth.existingSecret Existing secret containing password,username,dbname and 
-  ##
-auth:
-  existingSecret: ""
-  annotations: {}
 ## @param updateStrategy.type Set up update strategy for m8flow-nats-consumer installation.
 ## Set to Recreate if you use persistent volume that cannot be mounted by more than one pods to make sure the pods is destroyed first.
 ## ref: https://kubernetes.io/docs/concepts/workloads/controllers/deployment/#strategy
@@ -236,7 +275,6 @@ updateStrategy:
     maxSurge: 25%
     maxUnavailable: 25%
 
-
 ## m8flow-nats-consumer ingress parameters
 ## ref: https://kubernetes.io/docs/concepts/services-networking/ingress/
 ##
@@ -251,7 +289,7 @@ ingress:
   ingressClassName: ""
   ## @param ingress.pathType Ingress path type
   ##
-  pathType: ImplementationSpecific
+  pathType: Prefix
   ## @param ingress.apiVersion Force Ingress API version (automatically detected if not set)
   ##
   apiVersion: ""
@@ -269,7 +307,7 @@ ingress:
   ## @param ingress.servicePort Backend service port to use
   ## Default is http. Alternative is https.
   ##
-  servicePort: ""
+  servicePort: 5555
   ## @param ingress.annotations [object] Additional annotations for the Ingress resource. To enable certificate autogeneration, place here your cert-manager annotations.
   ## Use this parameter to set the required annotations for cert-manager, see
   ## ref: https://cert-manager.io/docs/usage/ingress/#supported-annotations
@@ -407,14 +445,18 @@ customReadinessProbe: {}
 ## Service parameters
 ##
 service:
-  ## @param service.enabled Enable the Service
+
   enabled: false
   ## @param service.type Kubernetes service type (`ClusterIP`, `NodePort`, or `LoadBalancer`)
   ##
   type: ClusterIP
   ## @param service.ports [array] m8flow-nats-consumer service ports (evaluated as a template)
   ##
-  ports: {}
+  ports:
+    - name: http
+      port: 5555
+      targetPort: http
+      protocol: TCP
       ## - name: system
       ##   port: 1764
       ##
@@ -461,10 +503,11 @@ service:
 
 configuration: []
 
+maxSizePayload: 50M
 
 containerPorts:
   enabled: false
-  http: 5555 
+  http: 8080
 
 ## m8flow-nats-consumer Autoscaling configuration
 ## ref: https://kubernetes.io/docs/tasks/run-application/horizontal-pod-autoscale/
@@ -515,223 +558,26 @@ autoscaling:
         - type: Pods
           value: 1
           periodSeconds: 300
-## Enable persistence using Persistent Volume Claims
-## ref: https://kubernetes.io/docs/concepts/storage/persistent-volumes/
-##
 
-processModels:
-  ## Enable persistence using Persistent Volume Claims
-  ## ref: https://kubernetes.io/docs/concepts/storage/persistent-volumes/
-  ##
-
-  persistence:
-    ## @param persistence.enabled Enable persistence on Redis&reg;
-    ## If enabled, nodes are using Persistent Volume Claims
-    ## If disabled, an emptyDir volume is used. This is not recommended.
-    ## ref: https://github.com/bitnami/charts/tree/main/bitnami/redis-cluster#persistence
-    ##
-    enabled: true
-    # Existing PVC (optional)
-    existingClaim: ""
-    ## @param persistence.subPath The subdirectory of the volume to mount to, useful in dev environments and one PV for multiple services
-    ##
-    subPath: ""
-    ## @param persistence.storageClass Storage class of backing PVC
-    ## If defined, storageClassName: <storageClass>
-    ## If set to "-", storageClassName: "", which disables dynamic provisioning
-    ## If undefined (the default) or set to null, no storageClassName spec is
-    ##   set, choosing the default provisioner.  (gp2 on AWS, standard on
-    ##   GKE, AWS & OpenStack)
-    ##
-    storageClass: ""
-    ## @param persistence.annotations Persistent Volume Claim annotations
-    ##
-    annotations: {}
-    ## @param persistence.labels Persistent Volume Claim labels
-    ##
-    labels: {}
-    ## @param persistence.accessModes Persistent Volume Access Modes
-    ##
-    accessModes:
-      - ReadWriteOnce
-    ## @param persistence.size Size of data volume
-    ##
-    size: 2Gi
-    ## @param persistence.matchLabels Persistent Volume selectors
-    ## https://kubernetes.io/docs/concepts/storage/persistent-volumes/#selector
-    ##
-  selector: {}
-  ## @param persistence.matchExpressions matchExpressions Persistent Volume selectors
-templates:
-  # Must match the actual templates volume mount path exactly (see
-  # templates/deployment.yaml) and m8flow-backend's/m8flow-celery-worker's
-  # same setting - all three share one PVC.
-  storageDir: "/app/templates"
-  ## Enable persistence using Persistent Volume Claims
-  ## ref: https://kubernetes.io/docs/concepts/storage/persistent-volumes/
-  ##
-
-  persistence:
-    ## @param persistence.enabled Enable persistence on Redis&reg;
-    ## If enabled, nodes are using Persistent Volume Claims
-    ## If disabled, an emptyDir volume is used. This is not recommended.
-    ## ref: https://github.com/bitnami/charts/tree/main/bitnami/redis-cluster#persistence
-    ##
-    enabled: true
-    # Existing PVC (optional)
-    existingClaim: ""
-    ## @param persistence.subPath The subdirectory of the volume to mount to, useful in dev environments and one PV for multiple services
-    ##
-    subPath: ""
-    ## @param persistence.storageClass Storage class of backing PVC
-    ## If defined, storageClassName: <storageClass>
-    ## If set to "-", storageClassName: "", which disables dynamic provisioning
-    ## If undefined (the default) or set to null, no storageClassName spec is
-    ##   set, choosing the default provisioner.  (gp2 on AWS, standard on
-    ##   GKE, AWS & OpenStack)
-    ##
-    storageClass: ""
-    ## @param persistence.annotations Persistent Volume Claim annotations
-    ##
-    annotations: {}
-    ## @param persistence.labels Persistent Volume Claim labels
-    ##
-    labels: {}
-    ## @param persistence.accessModes Persistent Volume Access Modes
-    ##
-    accessModes:
-      - ReadWriteOnce
-    ## @param persistence.size Size of data volume
-    ##
-    size: 2Gi
-    ## @param persistence.matchLabels Persistent Volume selectors
-    ## https://kubernetes.io/docs/concepts/storage/persistent-volumes/#selector
-    ##
-    selector: {}
-    ## @param persistence.matchExpressions matchExpressions Persistent Volume selectors
-
-
-defaultTenantId: ""
-
-# ------------------------------------------------------------------------------
-# Backend
-# ------------------------------------------------------------------------------
-backend:
-  bpmnSpecAbsoluteDir: /app/process_models
-  swUpgradeDb: "false"
-  m8flowUpgradeDb: "false"
-  runningInCeleryWorker: "false"
-  celeryEnabled: "false"
-  corsAllowOrigins: "*"
-  # Matches m8flow-backend's/m8flow-celery-worker's default - must be
-  # consistent across the whole backend-family since they decrypt data
-  # encrypted by each other.
-  encryptionLib: cryptography
-  permissionsFilePath: ""
-  # Default matches m8flow-connector-proxy's own service/port - see the
-  # identical note in m8flow-backend's values.yaml and §6.
-  connectorProxyUrl: "http://m8flow-connector-proxy:8004"
-  urlForFrontend: ""
-  logLevel: "INFO"
-  env: "production"
-
-  # Secrets
-  databaseUri: ""
-  spiffWorkflowDatabaseUri: ""
-  # Safe defaults even though celeryEnabled is "false" here - if that's ever
-  # flipped on without also setting these, empty values silently fall back
-  # to redis://localhost:6379, which nothing listens on. See §6.
-  celeryResultBackend: "redis://m8flow-redis:6379/0"
-  celeryBrokerUrl: "redis://m8flow-redis:6379/0"
-  encryptionKey: ""
-
-# ------------------------------------------------------------------------------
-# Keycloak
-# ------------------------------------------------------------------------------
-keycloak:
-  hostname: ""
-  url: ""
-  adminUser: ""
-  adminPassword: ""
-
-# ------------------------------------------------------------------------------
-# OpenID
-# ------------------------------------------------------------------------------
-openId:
-  clientId: ""
-  clientSecretKey: ""
-  serverUrl: ""
-  isAuthorityForUserGroups: "false"
-
-# ------------------------------------------------------------------------------
-# NATS
-# ------------------------------------------------------------------------------
-nats:
-  enabled: "true"
-  url: ""
-  # This deployment has exactly one events subject/stream - there's no
-  # reason for a fresh install to have to rediscover these exact strings.
-  subject: "m8flow.events.>"
-  user: ""
-  password: ""
-  streamName: "m8flow-events"
-  durableName: "m8flow-nats-consumer"
-  fetchBatch: "10"
-  fetchTimeout: "5"
-  dedupBucket: "m8flow-dedup"
-  dedupTTL: "86400"
-  tokenSalt: ""
-
-# ------------------------------------------------------------------------------
-# Redis
-# ------------------------------------------------------------------------------
-redis:
-  # Default matches the m8flow-redis chart's own release/service name.
-  host: "m8flow-redis"
-
-# ------------------------------------------------------------------------------
-# SQLAlchemy
-# ------------------------------------------------------------------------------
-sqlalchemy:
-  echo: "false"
-
-# ------------------------------------------------------------------------------
-# Flask
-# ------------------------------------------------------------------------------
-flask:
-  app: ""
-  sessionSecretKey: ""
-
-# ------------------------------------------------------------------------------
-# MinIO
-# ------------------------------------------------------------------------------
-minio:
-  # Default matches the m8flow-minio chart's own release/service name.
-  endpoint: "http://m8flow-minio:9000"
-
-# ------------------------------------------------------------------------------
-# m8flow
-# ------------------------------------------------------------------------------
-m8flow:
-  allowMissingTenantContext: "false"
-
-# ------------------------------------------------------------------------------
-# SpiffWorkflow
-# ------------------------------------------------------------------------------
-spiffworkflow:
-  wsgiPathPrefix: "/api"
-
-  authConfigs:
-    zero:
-      identifier: ""
-      uri: ""
-      clientId: ""
-      clientSecret: ""
-
-    one:
-      identifier: ""
-      uri: ""
-      internal_uri: ""
-      clientId: ""
-      clientSecret: ""
-  
+## @param sharedConfigMap ConfigMap with the backend's settings (public URLs,
+## Keycloak, broker, storage paths, M8FLOW_NATS_ENABLED), loaded first. The
+## m8flow-backend release's own ConfigMap, so this can never drift from the API.
+sharedConfigMap: m8flow-backend
+## @param existingSecret Required. The same Secret as m8flow-backend's
+## existingSecret (created from AWS Secrets Manager), loaded last.
+existingSecret: ""
+## @param config This chart's own settings, rendered into its ConfigMap and
+## loaded after sharedConfigMap, so they override it.
+config:
+  # Only the backend runs migrations.
+  M8FLOW_BACKEND_UPGRADE_DB: "false"
+  # The events stream this consumer reads (trigger_event_consumer.py requires
+  # all of these). M8FLOW_NATS_URL and M8FLOW_NATS_TOKEN_SALT come from the
+  # Secret.
+  M8FLOW_NATS_STREAM_NAME: m8flow-events
+  M8FLOW_NATS_SUBJECT: m8flow.events.>
+  M8FLOW_NATS_DURABLE_NAME: m8flow-nats-consumer
+  M8FLOW_NATS_FETCH_BATCH: "10"
+  M8FLOW_NATS_FETCH_TIMEOUT: "5"
+  M8FLOW_NATS_DEDUP_BUCKET: m8flow-dedup
+  M8FLOW_NATS_DEDUP_TTL: "86400"

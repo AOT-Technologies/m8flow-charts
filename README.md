@@ -16,7 +16,7 @@ How to deploy next-gen into an environment, step by step:
 
 | Line | m8flow branch | Where it runs | Charts |
 |---|---|---|---|
-| **next-gen** | `refactor/next-gen` | dev | backend, celery-worker, celery-flower **2.x**; designer **1.x**; iam **1.1+** |
+| **next-gen** | `refactor/next-gen` | dev | backend, celery-worker, celery-flower, nats-consumer, notification-worker **2.x**; designer **1.x**; iam **1.1+** |
 | **1.0.x** (legacy) | `main` | demo, QA | the `*-1.0.0` chart releases |
 
 The 2.x charts do not fit the 1.0.x app (they need `existingSecret` and the
@@ -43,7 +43,8 @@ gh release download m8flow-backend-1.0.0 --repo AOT-Technologies/m8flow-charts
 | `m8flow-n8n`, `m8flow-jira-mcp` | n8n and the Atlassian MCP server | both |
 | `m8flow-mcp-server-service` | m8flow's MCP server. For next-gen: `mcp.m8flowApiUrl` without `/api` (the MCP adds `/v1.0`), and `existingSecret` with the `m8flow-backend` client secret | both |
 | `m8flow-frontend` | The old UI, replaced by `m8flow-designer` | 1.0.x |
-| `m8flow-nats-consumer`, `m8flow-notification-worker` | NATS event consumer and notification worker. Not ported to next-gen yet | 1.0.x |
+| `m8flow-nats-consumer` | Starts process instances from NATS events (`m8flow.events.>`), same image as the backend | next-gen (2.x) |
+| `m8flow-notification-worker` | Sends the notifications the backend publishes on NATS (`m8flow.notifications.>`), same image as the backend | next-gen (2.x) |
 | `m8flow-postgresql` | Not used: environments use RDS | none |
 
 ## Images
@@ -56,7 +57,8 @@ default to `pullPolicy: IfNotPresent`.
 
 `image.tag` has no default in the next-gen charts: an install without one
 fails with a clear message instead of running an old image.
-`m8flow-backend`, `m8flow-celery-worker` and `m8flow-celery-flower` must use
+`m8flow-backend`, `m8flow-celery-worker`, `m8flow-celery-flower`,
+`m8flow-nats-consumer` and `m8flow-notification-worker` must use
 the **same** tag: they share one database and Alembic migration chain, and an
 older image crash-loops once a newer one has migrated the database.
 
@@ -66,7 +68,8 @@ older image crash-loops once a newer one has migrated the database.
   `k8s/helm-values/<env>/`. They hold no secrets.
 - **Secrets:** two Kubernetes Secrets, created from AWS Secrets Manager
   (`m8flow-<env>-app-secrets`) by `m8flow-deployment/scripts/m8flow-app-secrets.py`:
-  - `m8flow-app-secrets`, read by backend, celery-worker and celery-flower
+  - `m8flow-app-secrets`, read by backend, celery-worker, celery-flower,
+    nats-consumer and notification-worker
     (`existingSecret`);
   - `m8flow-iam-secrets`, read by m8flow-iam (`auth.existingSecret`).
 
@@ -85,7 +88,9 @@ helm dependency build charts/<chart>     # fetches `common`; after any Chart.yam
 3. `m8flow-iam`. Wait for "Realm configuration complete" in its log, not just
    a Running pod: the realm setup takes several minutes.
 4. `m8flow-backend`.
-5. `m8flow-celery-worker`, `m8flow-celery-flower`.
+5. `m8flow-celery-worker`, `m8flow-celery-flower`, `m8flow-nats-consumer`,
+   `m8flow-notification-worker`. The NATS two need a backend image that has
+   `m8flow-nats-consumer/` (built after m8flow #245).
 6. `m8flow-node-wire-proxy`.
 7. `m8flow-designer`, last. Its ALB rule at `/` has `group.order` 100, after
    the backend (10) and Keycloak (20).
