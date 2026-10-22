@@ -16,8 +16,8 @@ How to deploy next-gen into an environment, step by step:
 
 | Line | m8flow branch | Where it runs | Charts |
 |---|---|---|---|
-| **next-gen** | `refactor/next-gen` | dev | backend, celery-worker, celery-flower, nats-consumer, notification-worker **2.x**; designer **1.x**; iam **1.1+** |
-| **1.0.x** (legacy) | `main` | demo, QA | the `*-1.0.0` chart releases |
+| **next-gen** | `main` | dev | backend, celery-worker, celery-flower, nats-consumer, notification-worker **2.x**; designer **1.x**; iam **1.1+** |
+| **1.0.x** (legacy) | `main-v1` | demo, QA | the `*-1.0.0` chart releases |
 
 The 2.x charts do not fit the 1.0.x app (they need `existingSecret` and the
 next-gen configuration). Until demo and QA move to next-gen, upgrade them from

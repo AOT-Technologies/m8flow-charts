@@ -1,6 +1,6 @@
 apiVersion: v2
 name: m8flow-backend
-description: m8flow backend (refactor/next-gen, m8flow-bpmn-core). 2.x is for the next-gen image; 1.x is the SpiffArena-based backend.
+description: m8flow backend (next-gen, m8flow-bpmn-core). 2.x is for the next-gen image; 1.x is the SpiffArena-based backend.
 icon: "https://raw.githubusercontent.com/AOT-Technologies/m8flow/refs/heads/main/docs/images/m8flow_logo.png"
 version: 2.0.1
 type: application

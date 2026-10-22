@@ -5,7 +5,7 @@ Starts m8flow process instances from events published to NATS JetStream
 from the `m8flow-backend` image, inside the backend's Flask app, so it needs
 the backend's settings, Secret and process-model volume.
 
-Chart 2.x is for next-gen (`refactor/next-gen`). Environments on the 1.0.x app
+Chart 2.x is for next-gen (m8flow `main`). Environments on the 1.0.x app
 keep the `m8flow-nats-consumer-1.0.0` release.
 
 ## Prerequisites
