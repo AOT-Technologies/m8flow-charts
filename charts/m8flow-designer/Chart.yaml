@@ -1,6 +1,6 @@
 apiVersion: v2
 name: m8flow-designer
-description: m8flow-designer, the primary m8flow UI (refactor/next-gen). A Vite SPA served by nginx, which also proxies /v1.0 to the backend.
+description: m8flow-designer, the primary m8flow UI (next-gen). A Vite SPA served by nginx, which also proxies /v1.0 to the backend.
 icon: "https://raw.githubusercontent.com/AOT-Technologies/m8flow/refs/heads/main/docs/images/m8flow_logo.png"
 version: 1.0.1
 type: application

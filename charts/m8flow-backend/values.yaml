@@ -664,7 +664,7 @@ templates:
     ## @param persistence.matchExpressions matchExpressions Persistent Volume selectors
 
 ## @param config Non-secret settings, rendered into the ConfigMap and loaded with
-## envFrom. Values may be templates. Names are what the refactor/next-gen
+## envFrom. Values may be templates. Names are what the next-gen
 ## backend reads (m8flow_backend/config and startup/env_var_mapper). The
 ## public URLs have no default: set them per environment.
 config:
