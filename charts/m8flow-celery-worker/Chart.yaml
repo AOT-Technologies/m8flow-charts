@@ -2,7 +2,7 @@ apiVersion: v2
 name: m8flow-celery-worker
 description: Asynchronous background worker service handling scheduled jobs, script tasks, and long-running process executions for m8flow. Reuses the m8flow-backend container image.
 icon: "https://raw.githubusercontent.com/AOT-Technologies/m8flow/refs/heads/main/docs/images/m8flow_logo.png"
-version: 2.0.1
+version: 2.0.2
 type: application
 appVersion: "next-gen"
 dependencies:

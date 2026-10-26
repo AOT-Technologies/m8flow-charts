@@ -2,7 +2,7 @@ apiVersion: v2
 name: m8flow-nats-consumer
 description: NATS JetStream event consumer for m8flow. Starts process instances from events on m8flow.events.>. Reuses the m8flow-backend container image.
 icon: "https://raw.githubusercontent.com/AOT-Technologies/m8flow/refs/heads/main/docs/images/m8flow_logo.png"
-version: 2.0.0
+version: 2.0.1
 type: application
 appVersion: "next-gen"
 dependencies:

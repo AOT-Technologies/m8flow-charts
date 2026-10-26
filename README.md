@@ -49,11 +49,13 @@ gh release download m8flow-backend-1.0.0 --repo AOT-Technologies/m8flow-charts
 
 ## Images
 
-next-gen images are in ECR, `653405621825.dkr.ecr.us-east-2.amazonaws.com`
-(`m8flow-backend`, `m8flow-designer`, `m8flow-keycloak`,
-`m8flow-connector-proxy`), built and pushed by the m8flow repository's
-**Release** workflow at `X.Y.Z-rc` tags. Tags are immutable, so the charts
-default to `pullPolicy: IfNotPresent`.
+next-gen images are on Docker Hub, in the public `m8flow` organization
+(`docker.io/m8flow/m8flow-backend`, `m8flow-designer`, `m8flow-keycloak`,
+`m8flow-node-wire-proxy`, `m8flow-mcp`, `m8flow-connector-proxy`), built and
+pushed by the m8flow repository's **Release** workflow at `X.Y.Z-rc` tags.
+They were in ECR (us-east-2) until 2026-10. A release never reuses a tag, so
+the charts default to `pullPolicy: IfNotPresent`. Never re-push an existing
+tag: nodes keep the image they already pulled under it.
 
 `image.tag` has no default in the next-gen charts: an install without one
 fails with a clear message instead of running an old image.

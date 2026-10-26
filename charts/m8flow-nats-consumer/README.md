@@ -38,8 +38,8 @@ the last wins:
 | Parameter | Description | Default |
 |---|---|---|
 | `replicaCount` | Pods | `1` |
-| `image.registry` | Image registry | `653405621825.dkr.ecr.us-east-2.amazonaws.com` |
-| `image.repository` | Image repository | `m8flow-backend` |
+| `image.registry` | Image registry | `docker.io` |
+| `image.repository` | Image repository | `m8flow/m8flow-backend` |
 | `image.tag` | Required. The same tag as `m8flow-backend` (one database and migration chain) | `""` |
 | `image.pullPolicy` | Release tags are immutable | `IfNotPresent` |
 | `sharedConfigMap` | ConfigMap loaded first | `m8flow-backend` |

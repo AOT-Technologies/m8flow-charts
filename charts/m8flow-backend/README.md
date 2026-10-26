@@ -123,8 +123,8 @@ This chart includes an automated post-install/post-upgrade Helm hook Job (`tenan
 | `replicaCount` | Configuration parameter for `replicaCount` | `1` |
 | `tenantSync.enabled` | Run a post-install/post-upgrade Job that syncs the seeded | `true` |
 | `masterAdminClientSync.enabled` | Run a post-install/post-upgrade Job that | `true` |
-| `image.registry` | Image registry | `653405621825.dkr.ecr.us-east-2.amazonaws.com` |
-| `image.repository` | Image repository | `m8flow-backend` |
+| `image.registry` | Image registry | `docker.io` |
+| `image.repository` | Image repository | `m8flow/m8flow-backend` |
 | `image.pullPolicy` | Image pull policy (release tags are immutable) | `IfNotPresent` |
 | `image.tag` | Required: a released tag (X.Y.Z-rc), the same on m8flow-backend, m8flow-celery-worker and m8flow-celery-flower (one database and Alembic migration chain). | `""` |
 | `image.pullSecrets` | Optionally specify an array of imagePullSecrets (secrets must be manually created in the namespace) | `[]` |

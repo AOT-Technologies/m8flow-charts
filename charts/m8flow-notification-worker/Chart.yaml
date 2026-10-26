@@ -1,7 +1,7 @@
 apiVersion: v2
 name: m8flow-notification-worker
 description: NATS JetStream notification worker for m8flow. Sends the notifications the backend publishes on m8flow.notifications.>. Reuses the m8flow-backend container image.
-version: 2.0.0
+version: 2.0.1
 type: application
 appVersion: "next-gen"
 dependencies:
