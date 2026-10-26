@@ -83,8 +83,8 @@ When ingress is enabled, Flower is routed under `/flower/`:
 | Parameter | Description | Default Value |
 |---|---|---|
 | `replicaCount` | Configuration parameter for `replicaCount` | `1` |
-| `image.registry` | Image registry | `653405621825.dkr.ecr.us-east-2.amazonaws.com` |
-| `image.repository` | Image repository | `m8flow-backend` |
+| `image.registry` | Image registry | `docker.io` |
+| `image.repository` | Image repository | `m8flow/m8flow-backend` |
 | `image.pullPolicy` | Image pull policy (release tags are immutable) | `IfNotPresent` |
 | `image.tag` | Required: a released tag (X.Y.Z-rc), the same on m8flow-backend, m8flow-celery-worker and m8flow-celery-flower (one database and Alembic migration chain). | `""` |
 | `image.pullSecrets` | Optionally specify an array of imagePullSecrets (secrets must be manually created in the namespace) | `[]` |

@@ -64,8 +64,8 @@ resources:
 | Parameter | Description | Default Value |
 |---|---|---|
 | `replicaCount` | Configuration parameter for `replicaCount` | `1` |
-| `image.registry` | Image registry | `653405621825.dkr.ecr.us-east-2.amazonaws.com` |
-| `image.repository` | Image repository | `m8flow-designer` |
+| `image.registry` | Image registry | `docker.io` |
+| `image.repository` | Image repository | `m8flow/m8flow-designer` |
 | `image.pullPolicy` | Image pull policy (release tags are immutable) | `IfNotPresent` |
 | `image.tag` | Required: a released tag (X.Y.Z-rc). | `""` |
 | `image.pullSecrets` | Optionally specify an array of imagePullSecrets (secrets must be manually created in the namespace) | `[]` |

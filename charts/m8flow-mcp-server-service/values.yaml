@@ -8,7 +8,7 @@ image:
   # Previously pinned to a ticket-based tag ("M8F-345-mcp-server") since no
   # latest/semver tag existed at the time - a real "latest" tag is now
   # published, use that instead of chasing ticket-tag churn.
-  repository: m8flow/mcp-server
+  repository: m8flow/m8flow-mcp
   pullPolicy: Always
   # Overrides the image tag whose default is the chart appVersion.
   tag: "latest"
