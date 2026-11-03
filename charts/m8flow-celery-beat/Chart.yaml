@@ -1,0 +1,13 @@
+apiVersion: v2
+name: m8flow-celery-beat
+description: Celery Beat scheduler for m8flow. Publishes the periodic timer poll (m8flow_backend.scheduler.poll_due_task) that the Celery worker executes, so BPMN timer events fire. Exactly one instance per environment. Reuses the m8flow-backend container image.
+icon: "https://raw.githubusercontent.com/AOT-Technologies/m8flow/refs/heads/main/docs/images/m8flow_logo.png"
+version: 1.0.0
+type: application
+appVersion: "next-gen"
+dependencies:
+- name: common
+  repository: oci://registry-1.docker.io/m8flow
+  tags:
+  - m8flow-common
+  version: 1.0.0
