@@ -1,0 +1,184 @@
+## m8flow-vault-provisioner
+##
+## The isolated Vault tenant-identity provisioner introduced by m8flow PR #358.
+## It is the backend image run as `python -m m8flow_backend.vault_provisioner_service`,
+## serving a small private HTTP API on port 8098:
+##
+##   GET  /healthz                        liveness, no Vault round trip
+##   POST /v1/tenant-identities/ensure    create or refresh a tenant's AppRole and policy
+##   POST /v1/tenant-identities/login     mint a one-use SecretID and return a tenant token
+##
+## Both POST routes require `Authorization: Bearer <token>`, compared in
+## constant time against M8FLOW_VAULT_PROVISIONER_API_TOKEN.
+##
+## WHY IT IS A SEPARATE WORKLOAD
+## From PR #358 on, the backend and workers can no longer write Vault policies
+## or mint SecretIDs. They hold a runtime AppRole with almost no privilege and
+## call this service instead, receiving only short-lived tenant-scoped tokens.
+## This pod holds the control AppRole. Mount that credential nowhere else.
+##
+## There is no fallback path in the application. If the backend has
+## M8FLOW_VAULT_ENABLED=true and no provisioner URL, every tenant secret
+## operation fails with "Vault tenant login provisioner is not configured."
+
+## @param replicaCount Number of replicas.
+## The service is stateless and holds no cache, so more than one is safe; one is
+## enough for the request volume, and a restart costs at most one failed call.
+replicaCount: 1
+
+image:
+  registry: docker.io
+  repository: m8flow/m8flow-backend
+  pullPolicy: IfNotPresent
+  ## @param image.tag Required. MUST match m8flow-backend's tag in the same
+  ## namespace: the provisioner and the backend speak a private HTTP contract
+  ## that ships inside the image, and running them on different releases is
+  ## not supported.
+  tag: ""
+  ## @param image.digest Pin by digest instead of tag, if preferred.
+  digest: ""
+  ## @param image.pullSecrets Secrets for pulling from a private registry.
+  pullSecrets: []
+
+## @param nameOverride / fullnameOverride Standard Helm name overrides.
+nameOverride: ""
+fullnameOverride: ""
+
+## @param command The provisioner entry point. Not the backend entrypoint
+## script: this process must not run migrations, Celery or the web server.
+command:
+  - python
+  - -m
+  - m8flow_backend.vault_provisioner_service
+## @param args Override default container args.
+args: []
+
+## @param containerPorts.http Port the provisioner listens on. Keep in step
+## with M8FLOW_VAULT_PROVISIONER_PORT in extraEnvVars.
+containerPorts:
+  http: 8098
+
+service:
+  ## @param service.port Service port. The backend's
+  ## M8FLOW_VAULT_PROVISIONER_URL must point here.
+  port: 8098
+  ## @param service.clusterIP Static clusterIP, or None for a headless service.
+  clusterIP: ""
+  ## @param service.annotations Additional service annotations.
+  annotations: {}
+
+## @param extraEnvVars Vault settings for this pod. REQUIRED: there is no
+## sharedConfigMap and no existingSecret in this chart (see the note at the top
+## of templates/deployment.yaml), so everything the process needs is set here.
+##
+## Expected at minimum:
+##   M8FLOW_VAULT_ADDR                          the environment's Vault address
+##   M8FLOW_VAULT_CACERT                        CA bundle path for a self-signed Vault
+##   M8FLOW_VAULT_ROLE_ID_FILE                  control AppRole role ID
+##   M8FLOW_VAULT_SECRET_ID_FILE                control AppRole secret ID
+##   M8FLOW_VAULT_PROVISIONER_API_TOKEN_FILE    shared bearer token
+##   M8FLOW_VAULT_PROVISIONER_PORT              must equal containerPorts.http
+extraEnvVars:
+  # The backend image's entrypoint default, repeated because Helm replaces a
+  # list rather than merging it; dropping it makes the image run a full
+  # `uv sync` on every start.
+  - name: M8FLOW_BACKEND_USE_UV
+    value: "false"
+
+## @param extraEnvVarsCM Optional ConfigMap of extra env vars. Intentionally no
+## extraEnvVarsSecret: credentials belong on a mounted volume, not in env.
+extraEnvVarsCM: ""
+
+## @param extraVolumes / extraVolumeMounts The Vault credential files. Mount the
+## Secret holding the CONTROL AppRole here, and nowhere else in the namespace.
+## Use defaultMode 0444: a Secret volume is owned by root, the container runs as
+## uid 1000, and owner-only mode leaves it unreadable.
+extraVolumes: []
+extraVolumeMounts: []
+
+## @param livenessProbe / readinessProbe /healthz needs no Vault round trip, so
+## the pod stays ready while Vault is briefly unreachable; the backend's own
+## fail-closed behaviour is what reports a Vault outage.
+livenessProbe:
+  enabled: true
+  initialDelaySeconds: 15
+  periodSeconds: 20
+  timeoutSeconds: 5
+  failureThreshold: 3
+  successThreshold: 1
+readinessProbe:
+  enabled: true
+  initialDelaySeconds: 5
+  periodSeconds: 10
+  timeoutSeconds: 3
+  failureThreshold: 3
+  successThreshold: 1
+## @param customLivenessProbe / customReadinessProbe Replace the probes wholesale.
+customLivenessProbe: {}
+customReadinessProbe: {}
+
+## @param resources Explicit requests and limits. A small control-plane process
+## doing short, infrequent calls.
+resources:
+  limits:
+    cpu: 300m
+    memory: 512Mi
+  requests:
+    cpu: 50m
+    memory: 192Mi
+## @param resourcesPreset Used only when resources is empty.
+resourcesPreset: "none"
+
+## @param podSecurityContext / containerSecurityContext Run unprivileged.
+podSecurityContext:
+  enabled: true
+  fsGroup: 1000
+containerSecurityContext:
+  enabled: true
+  runAsUser: 1000
+  runAsGroup: 1000
+  runAsNonRoot: true
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: false
+  capabilities:
+    drop: ["ALL"]
+  seccompProfile:
+    type: "RuntimeDefault"
+
+## @param updateStrategy Rolling is fine: the service is stateless, and the
+## backend retries a failed provisioner call.
+updateStrategy:
+  type: RollingUpdate
+
+serviceAccount:
+  create: true
+  name: ""
+  annotations: {}
+  automountServiceAccountToken: false
+## @param automountServiceAccountToken The provisioner never calls the
+## Kubernetes API.
+automountServiceAccountToken: false
+
+## @param diagnosticMode Replace command and args to keep the pod alive for
+## debugging. Never leave this on: it stops the provisioner serving.
+diagnosticMode:
+  enabled: false
+  command:
+    - sleep
+  args:
+    - infinity
+
+## @param commonLabels / commonAnnotations Added to every rendered object.
+commonLabels: {}
+commonAnnotations: {}
+## @param podLabels / podAnnotations Added to the pod only.
+podLabels: {}
+podAnnotations: {}
+
+## @param hostAliases / affinity / nodeSelector / tolerations / priorityClassName
+## Standard scheduling controls.
+hostAliases: []
+affinity: {}
+nodeSelector: {}
+tolerations: []
+priorityClassName: ""
