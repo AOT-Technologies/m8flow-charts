@@ -46,6 +46,7 @@ gh release download m8flow-backend-1.0.0 --repo AOT-Technologies/m8flow-charts
 | `m8flow-nats-consumer` | Starts process instances from NATS events (`m8flow.events.>`), same image as the backend | next-gen (2.x) |
 | `m8flow-notification-worker` | Sends the notifications the backend publishes on NATS (`m8flow.notifications.>`), same image as the backend | next-gen (2.x) |
 | `m8flow-celery-beat` | Publishes the periodic timer poll so BPMN timers fire, same image as the backend. Exactly one instance | next-gen |
+| `m8flow-vault-provisioner` | Holds the only Vault credential allowed to create tenant roles and policies; the backend and workers call it for tenant-scoped tokens. Same image as the backend. Required wherever Vault is enabled on 2.1.x+ | next-gen (2.1.x+) |
 | `m8flow-postgresql` | Not used: environments use RDS | none |
 
 ## Images
@@ -61,10 +62,13 @@ tag: nodes keep the image they already pulled under it.
 `image.tag` has no default in the next-gen charts: an install without one
 fails with a clear message instead of running an old image.
 `m8flow-backend`, `m8flow-celery-worker`, `m8flow-celery-flower`,
-`m8flow-nats-consumer`, `m8flow-notification-worker` and `m8flow-celery-beat`
+`m8flow-nats-consumer`, `m8flow-notification-worker`, `m8flow-celery-beat` and
+`m8flow-vault-provisioner`
 must use
 the **same** tag: they share one database and Alembic migration chain, and an
 older image crash-loops once a newer one has migrated the database.
+`m8flow-vault-provisioner` is in that list for a different reason: it and the
+backend speak a private HTTP contract that ships inside the image.
 
 ## Configuration and secrets (next-gen)
 

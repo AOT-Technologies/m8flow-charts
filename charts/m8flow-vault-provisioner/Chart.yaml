@@ -1,0 +1,13 @@
+apiVersion: v2
+name: m8flow-vault-provisioner
+description: Isolated Vault tenant-identity provisioner for m8flow. Holds the only Vault credential allowed to create tenant AppRoles and policies and to mint tenant SecretIDs; the backend and workers call it over the cluster network and receive short-lived, tenant-scoped tokens only. Reuses the m8flow-backend container image.
+icon: "https://raw.githubusercontent.com/AOT-Technologies/m8flow/refs/heads/main/docs/images/m8flow_logo.png"
+version: 1.0.0
+type: application
+appVersion: "next-gen"
+dependencies:
+- name: common
+  repository: oci://registry-1.docker.io/m8flow
+  tags:
+  - m8flow-common
+  version: 1.0.0
