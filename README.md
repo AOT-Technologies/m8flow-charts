@@ -16,7 +16,7 @@ How to deploy next-gen into an environment, step by step:
 
 | Line | m8flow branch | Where it runs | Charts |
 |---|---|---|---|
-| **next-gen** | `main` | dev, QA, demo | backend, celery-worker, celery-flower, nats-consumer, notification-worker **2.x**; celery-beat, designer **1.x**; iam **1.1+** |
+| **next-gen** | `main` | dev, QA, demo | backend, celery-worker, nats-consumer, notification-worker **2.x**; celery-beat, designer **1.x**; iam **1.1+** |
 | **1.0.x** (legacy) | `main-v1` | demo, QA | the `*-1.0.0` chart releases |
 
 The 2.x charts do not fit the 1.0.x app (they need `existingSecret` and the
@@ -35,12 +35,11 @@ gh release download m8flow-backend-1.0.0 --repo AOT-Technologies/m8flow-charts
 | `m8flow-iam` | Keycloak: m8flow's image (theme, realm import, mapper SPIs) | both |
 | `m8flow-backend` | The API (`/v1.0`). An nginx sidecar strips `/api`, so the ALB serves it at `/api/*` and `/v1.0/*` (login callback). Runs the database migrations; its init Job ensures Keycloak's master super-admin | next-gen (2.x) |
 | `m8flow-celery-worker` | Background tasks, same image as the backend | next-gen (2.x) |
-| `m8flow-celery-flower` | Celery monitoring UI, same image as the backend | next-gen (2.x) |
 | `m8flow-designer` | The UI, at `/` | next-gen |
 | `m8flow-node-wire-proxy` | next-gen's connector proxy, on the node-wire runtime. Needs the shared connector-proxy API key | next-gen |
 | `m8flow-connector-proxy` | The old Spiff connector proxy, replaced by `m8flow-node-wire-proxy` on next-gen | 1.0.x |
-| `m8flow-redis`, `m8flow-minio`, `m8flow-nats`, `m8flow-nats-ui` | Shared services | both |
-| `m8flow-n8n`, `m8flow-jira-mcp` | n8n and the Atlassian MCP server | both |
+| `m8flow-redis`, `m8flow-minio`, `m8flow-nats` | Shared services | both |
+| `m8flow-n8n` | n8n, in QA and demo only | both |
 | `m8flow-mcp-server-service` | m8flow's MCP server. For next-gen: `mcp.m8flowApiUrl` without `/api` (the MCP adds `/v1.0`), and `existingSecret` with the `m8flow-backend` client secret | both |
 | `m8flow-frontend` | The old UI, replaced by `m8flow-designer` | 1.0.x |
 | `m8flow-nats-consumer` | Starts process instances from NATS events (`m8flow.events.>`), same image as the backend | next-gen (2.x) |
@@ -61,7 +60,7 @@ tag: nodes keep the image they already pulled under it.
 
 `image.tag` has no default in the next-gen charts: an install without one
 fails with a clear message instead of running an old image.
-`m8flow-backend`, `m8flow-celery-worker`, `m8flow-celery-flower`,
+`m8flow-backend`, `m8flow-celery-worker`,
 `m8flow-nats-consumer`, `m8flow-notification-worker`, `m8flow-celery-beat` and
 `m8flow-vault-provisioner`
 must use
@@ -76,7 +75,7 @@ backend speak a private HTTP contract that ships inside the image.
   `k8s/helm-values/<env>/`. They hold no secrets.
 - **Secrets:** two Kubernetes Secrets, created from AWS Secrets Manager
   (`m8flow-<env>-app-secrets`) by `m8flow-deployment/scripts/m8flow-app-secrets.py`:
-  - `m8flow-app-secrets`, read by backend, celery-worker, celery-flower,
+  - `m8flow-app-secrets`, read by backend, celery-worker,
     nats-consumer, notification-worker and celery-beat
     (`existingSecret`);
   - `m8flow-iam-secrets`, read by m8flow-iam (`auth.existingSecret`).
@@ -91,12 +90,12 @@ helm dependency build charts/<chart>     # fetches `common`; after any Chart.yam
 ## Install order (next-gen)
 
 1. Shared services, if the namespace doesn't have them: `m8flow-redis`,
-   `m8flow-minio`, `m8flow-nats` (`m8flow-nats-ui` optional).
+   `m8flow-minio`, `m8flow-nats`.
 2. The two Secrets (the secrets script).
 3. `m8flow-iam`. Wait for "Realm configuration complete" in its log, not just
    a Running pod: the realm setup takes several minutes.
 4. `m8flow-backend`.
-5. `m8flow-celery-worker`, `m8flow-celery-flower`, `m8flow-nats-consumer`,
+5. `m8flow-celery-worker`, `m8flow-nats-consumer`,
    `m8flow-notification-worker`, `m8flow-celery-beat`. The NATS two need a
    backend image that has `m8flow-nats-consumer/` (built after m8flow #245).
    `m8flow-celery-beat` publishes the timer poll the worker runs, so install

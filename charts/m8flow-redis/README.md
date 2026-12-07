@@ -1,6 +1,6 @@
 # m8flow Redis
 
-m8flow Redis provides in-cluster caching and acts as the Celery task broker for asynchronous job queuing across `m8flow-backend`, `m8flow-celery-worker`, and `m8flow-celery-flower`.
+m8flow Redis provides in-cluster caching and acts as the Celery task broker for asynchronous job queuing across `m8flow-backend` and `m8flow-celery-worker`.
 
 ## Introduction
 

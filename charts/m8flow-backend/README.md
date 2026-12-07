@@ -126,7 +126,7 @@ This chart includes an automated post-install/post-upgrade Helm hook Job (`tenan
 | `image.registry` | Image registry | `docker.io` |
 | `image.repository` | Image repository | `m8flow/m8flow-backend` |
 | `image.pullPolicy` | Image pull policy (release tags are immutable) | `IfNotPresent` |
-| `image.tag` | Required: a released tag (X.Y.Z-rc), the same on m8flow-backend, m8flow-celery-worker and m8flow-celery-flower (one database and Alembic migration chain). | `""` |
+| `image.tag` | Required: a released tag (X.Y.Z-rc), the same on m8flow-backend and m8flow-celery-worker (one database and Alembic migration chain). | `""` |
 | `image.pullSecrets` | Optionally specify an array of imagePullSecrets (secrets must be manually created in the namespace) | `[]` |
 | `nameOverride` | String to partially override common.names.fullname | `""` |
 | `fullnameOverride` | String to fully override common.names.fullname | `""` |
@@ -320,4 +320,4 @@ This chart includes an automated post-install/post-upgrade Helm hook Job (`tenan
 | `spiffworkflow.authConfigs.one.uri` | Configuration parameter for `spiffworkflow.authConfigs.one.uri` | `""` |
 | `spiffworkflow.authConfigs.one.internalUri` | Configuration parameter for `spiffworkflow.authConfigs.one.internalUri` | `""` |
 | `spiffworkflow.authConfigs.one.clientId` | NOT "admin-cli" (Keycloak's built-in CLI client) - that client has no redirectUris configured at all, so the browser-based "Platform admin sign in" flow (an authorization-code redirect, not a CLI token grant) fails with "Invalid parameter: redirect_uri". This value must instead match a real, confidential client that actually exists in the master realm with this environment's domain in its redirectUris - the masterAdminClientSync Job (below) creates/maintains exactly that client under this same clientId. Don't change one without the other. | `m8flow-backend` |
-| `spiffworkflow.authConfigs.one.clientSecret` | Auto-generated and preserved via common.secrets.passwords.manage in secrets.yaml (same pattern as celery-flower's basic-auth password) - this is a *different* Keycloak client object than the m8flow-realm one authConfigs.zero uses (same clientId string, different realm), so it needs its own independent secret, not backend.openIdClientSecretKey. | `""` |
+| `spiffworkflow.authConfigs.one.clientSecret` | Auto-generated and preserved via common.secrets.passwords.manage in secrets.yaml (same auto-generate-and-preserve pattern) - this is a *different* Keycloak client object than the m8flow-realm one authConfigs.zero uses (same clientId string, different realm), so it needs its own independent secret, not backend.openIdClientSecretKey. | `""` |

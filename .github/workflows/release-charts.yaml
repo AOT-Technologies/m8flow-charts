@@ -42,6 +42,13 @@ jobs:
             | cut -d'/' -f2 \
             | sort -u \
             | grep -v '^\.' \
+            | while read -r chart; do
+                # A deleted chart still shows up in the diff, but the release
+                # job below reads charts/<name>/Chart.yaml for whatever it is
+                # handed. Without this, removing a chart fails the run on main
+                # for a file that is gone on purpose.
+                if [ -f "charts/$chart/Chart.yaml" ]; then echo "$chart"; fi
+              done \
             | jq -R -s -c 'split("\n") | map(select(length > 0))')
 
           echo "Changed charts: $CHANGED_CHARTS"

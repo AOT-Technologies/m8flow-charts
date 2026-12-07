@@ -78,7 +78,7 @@ resources:
 | `image.registry` | Image registry | `docker.io` |
 | `image.repository` | Image repository | `m8flow/m8flow-backend` |
 | `image.pullPolicy` | Image pull policy (release tags are immutable) | `IfNotPresent` |
-| `image.tag` | Required: a released tag (X.Y.Z-rc), the same on m8flow-backend, m8flow-celery-worker and m8flow-celery-flower (one database and Alembic migration chain). | `""` |
+| `image.tag` | Required: a released tag (X.Y.Z-rc), the same on m8flow-backend and m8flow-celery-worker (one database and Alembic migration chain). | `""` |
 | `image.pullSecrets` | Optionally specify an array of imagePullSecrets (secrets must be manually created in the namespace) | `[]` |
 | `nameOverride` | String to partially override common.names.fullname | `""` |
 | `fullnameOverride` | String to fully override common.names.fullname | `""` |

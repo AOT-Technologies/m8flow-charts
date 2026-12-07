@@ -13,7 +13,7 @@ This chart bootstraps a `m8flow-iam` StatefulSet deployment on a [Kubernetes](ht
 - `common` library chart update (`helm dependency update charts/m8flow-iam`)
 - External PostgreSQL Database (AWS RDS PostgreSQL with database `m8flow_keycloak` created)
 
-> **Important:** Install `m8flow-iam` **before** backend-family charts (`m8flow-backend`, `m8flow-nats-consumer`, `m8flow-celery-worker`, `m8flow-celery-flower`, `m8flow-notification-worker`). Those charts auto-detect Keycloak's bootstrap admin credentials from `m8flow-iam`'s Kubernetes Secret.
+> **Important:** Install `m8flow-iam` **before** backend-family charts (`m8flow-backend`, `m8flow-nats-consumer`, `m8flow-celery-worker`, `m8flow-notification-worker`). Those charts auto-detect Keycloak's bootstrap admin credentials from `m8flow-iam`'s Kubernetes Secret.
 
 ## Installing the Chart
 
