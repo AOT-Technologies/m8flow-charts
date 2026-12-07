@@ -561,27 +561,22 @@ multiTenantOn: "true"
 
 spiffWorkflowFrontendInternalPort: 8080
 
-# Browser-reachable URLs embedded in the super-admin UI so users can find
-# and click through to these features from inside the app itself, instead
-# of needing to be told the URL out-of-band. These MUST be wired here, on
-# the frontend chart - not m8flow-backend. The frontend container's own
-# entrypoint (m8flow_frontend_entrypoint.sh in the app repo) reads these
-# exact env var names from its own pod's environment at container startup
-# and injects them into window.spiffworkflowFrontendJsenv inside index.html;
-# nothing on the backend side is ever consulted for these three values.
-# (Wiring these onto m8flow-backend's env, as a previous pass did, silently
-# does nothing - the backend never reads these vars at all.) Each is
-# optional per the app's own convention: leaving one empty hides that UI
-# section/page entirely rather than showing a broken link, so it's safe to
-# leave unset for any feature not actually exposed in a given environment
-# (e.g. natsUiUrl below, deliberately left empty - m8flow-nats-ui has no
-# external ingress in this deployment, see operations guide §12). If
-# BOTH the runtime env var here AND its VITE_-prefixed build-time
-# equivalent are unset, the frontend image falls back to a baked-in dev
-# default (celeryFlowerUrl defaults to "http://localhost:6850" - the exact
-# cause of the "localhost refused to connect" bug when this block was
-# missing entirely).
+# Browser-reachable URL embedded in the super-admin UI so users can find and
+# click through to the MCP server from inside the app itself, instead of
+# needing to be told the URL out-of-band. This MUST be wired here, on the
+# frontend chart - not m8flow-backend. The frontend container's own entrypoint
+# (m8flow_frontend_entrypoint.sh in the app repo) reads the exact env var name
+# from its own pod's environment at container startup and injects it into
+# window.spiffworkflowFrontendJsenv inside index.html; nothing on the backend
+# side is ever consulted. (Wiring it onto m8flow-backend's env, as a previous
+# pass did, silently does nothing - the backend never reads the var at all.)
+# It is optional per the app's own convention: leaving it empty hides that UI
+# section entirely rather than showing a broken link.
+#
+# natsUiUrl and celeryFlowerUrl used to live here. m8flow-nats-ui and
+# m8flow-celery-flower have been removed - the app ships its own NATS and
+# Celery views behind its normal auth - so those two are no longer
+# configurable and configmap.yaml pins both env vars to "". Do not reinstate
+# them: see the warning there about the baked-in localhost fallback.
 adminUiLinks:
-  natsUiUrl: ""
   mcpServerUrl: ""
-  celeryFlowerUrl: ""

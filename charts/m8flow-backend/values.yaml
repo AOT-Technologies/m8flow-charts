@@ -17,7 +17,7 @@ image:
   # Release tags are immutable in ECR.
   pullPolicy: IfNotPresent
   # Required: a released tag (X.Y.Z-rc). MUST be the same on
-  # m8flow-celery-worker and m8flow-celery-flower: they run the same image
+  # m8flow-celery-worker: it runs the same image
   # against the same database and Alembic migration chain, and a newer tag
   # that has migrated the database makes an older one crash-loop with
   # "Can't locate revision identified by '<rev>'".

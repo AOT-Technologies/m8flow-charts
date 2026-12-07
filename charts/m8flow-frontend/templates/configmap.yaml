@@ -18,9 +18,16 @@ data:
   # startup (NOT by the React app itself) - it maps these plain names into
   # window.spiffworkflowFrontendJsenv inside index.html. Empty hides the
   # corresponding UI section/page (app's own convention, see values.yaml).
-  M8FLOW_NATS_UI_URL: {{ .Values.adminUiLinks.natsUiUrl | quote }}
+  # m8flow-nats-ui and m8flow-celery-flower were removed: the app now ships
+  # its own NATS and Celery views behind its normal auth. These two keys stay
+  # here, pinned empty, and must NOT be deleted. Empty hides the section;
+  # ABSENT makes the image fall back to its baked-in dev default
+  # (http://localhost:6850 for Flower) and the super-admin UI shows a link to
+  # localhost - the "localhost refused to connect" bug. They are no longer
+  # configurable, so nothing can point them at a service that is gone.
+  M8FLOW_NATS_UI_URL: ""
   M8FLOW_MCP_SERVER_URL: {{ .Values.adminUiLinks.mcpServerUrl | quote }}
-  M8FLOW_CELERY_FLOWER_URL: {{ .Values.adminUiLinks.celeryFlowerUrl | quote }}
+  M8FLOW_CELERY_FLOWER_URL: ""
 
 
 
