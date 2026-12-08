@@ -1,7 +1,9 @@
 replicaCount: 1
 image:
   registry: docker.io
-  repository: minio/minio
+  # Built from source at the same release tag. MinIO withdrew docker.io/minio/*
+  # and dl.min.io, so the upstream image can no longer be pulled.
+  repository: m8flow/minio
   pullPolicy: Always
   # Overrides the image tag whose default is the chart appVersion.
   tag: "RELEASE.2025-01-20T14-49-07Z"
@@ -557,7 +559,7 @@ mcInitJob:
   replicaCount: 1
   image:
     registry: docker.io
-    repository: minio/mc
+    repository: m8flow/mc # built from source at the same tag; docker.io/minio/mc is gone
     pullPolicy: Always
     # Overrides the image tag whose default is the chart appVersion.
     tag: "RELEASE.2025-02-21T16-00-46Z"

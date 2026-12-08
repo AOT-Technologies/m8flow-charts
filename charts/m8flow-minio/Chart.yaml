@@ -2,7 +2,7 @@ apiVersion: v2
 name: m8flow-minio
 description: S3-compatible object storage service for storing process models, form templates, and file attachments in the m8flow platform.
 icon: "https://raw.githubusercontent.com/AOT-Technologies/m8flow/refs/heads/main/docs/images/m8flow_logo.png"
-version: 1.0.0
+version: 1.0.1
 type: application
 appVersion: "v1.0.0"
 dependencies:
