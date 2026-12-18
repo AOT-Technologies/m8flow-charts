@@ -1,6 +1,6 @@
 # m8flow-n8n
 
-![Version: 1.0.1](https://img.shields.io/badge/Version-1.0.1-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 2.29.8](https://img.shields.io/badge/AppVersion-2.29.8-informational?style=flat-square)
+![Version: 1.0.2](https://img.shields.io/badge/Version-1.0.2-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 2.29.8](https://img.shields.io/badge/AppVersion-2.29.8-informational?style=flat-square)
 
 The [n8n](https://n8n.io) workflow automation engine (`docker.n8n.io/n8nio/n8n`), deployed next to m8flow for integrations, webhooks and multi-service automations that m8flow processes can call.
 
@@ -9,8 +9,8 @@ The [n8n](https://n8n.io) workflow automation engine (`docker.n8n.io/n8nio/n8n`)
 Charts are published as OCI artifacts to GitHub Container Registry. No `helm repo add` is needed.
 
 ```console
-helm install m8flow-n8n oci://ghcr.io/aot-technologies/charts/m8flow-n8n \
-  --version 1.0.1 \
+helm install m8flow-n8n oci://ghcr.io/aot-technologies/m8flow-charts/m8flow-n8n \
+  --version 1.0.2 \
   --namespace <namespace> \
   --values values.yaml
 ```
@@ -18,21 +18,21 @@ helm install m8flow-n8n oci://ghcr.io/aot-technologies/charts/m8flow-n8n \
 Look at the chart before installing it:
 
 ```console
-helm show readme oci://ghcr.io/aot-technologies/charts/m8flow-n8n --version 1.0.1
-helm show values oci://ghcr.io/aot-technologies/charts/m8flow-n8n --version 1.0.1
+helm show readme oci://ghcr.io/aot-technologies/m8flow-charts/m8flow-n8n --version 1.0.2
+helm show values oci://ghcr.io/aot-technologies/m8flow-charts/m8flow-n8n --version 1.0.2
 ```
 
 Upgrade or remove it:
 
 ```console
-helm upgrade m8flow-n8n oci://ghcr.io/aot-technologies/charts/m8flow-n8n --version <new-version> -n <namespace> -f values.yaml
+helm upgrade m8flow-n8n oci://ghcr.io/aot-technologies/m8flow-charts/m8flow-n8n --version <new-version> -n <namespace> -f values.yaml
 helm uninstall m8flow-n8n -n <namespace>
 ```
 
 Charts are signed with [cosign](https://docs.sigstore.dev/) (keyless). To verify one before you use it:
 
 ```console
-cosign verify ghcr.io/aot-technologies/charts/m8flow-n8n:1.0.1 \
+cosign verify ghcr.io/aot-technologies/m8flow-charts/m8flow-n8n:1.0.2 \
   --certificate-identity-regexp '^https://github.com/AOT-Technologies/m8flow-charts/\.github/workflows/release\.yaml@refs/heads/main$' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
@@ -43,7 +43,7 @@ Kubernetes: `>=1.25.0-0`
 
 | Repository | Name | Version |
 |------------|------|---------|
-| file://../common | common | 1.0.1 |
+| file://../common | common | 1.0.2 |
 
 ## Required values
 

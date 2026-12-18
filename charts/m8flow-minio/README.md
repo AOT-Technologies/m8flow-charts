@@ -1,6 +1,6 @@
 # m8flow-minio
 
-![Version: 1.1.0](https://img.shields.io/badge/Version-1.1.0-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: RELEASE.2025-01-20T14-49-07Z](https://img.shields.io/badge/AppVersion-RELEASE.2025--01--20T14--49--07Z-informational?style=flat-square)
+![Version: 1.1.1](https://img.shields.io/badge/Version-1.1.1-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: RELEASE.2025-01-20T14-49-07Z](https://img.shields.io/badge/AppVersion-RELEASE.2025--01--20T14--49--07Z-informational?style=flat-square)
 
 S3-compatible object storage for m8flow (process models, templates and attachments), running MinIO as a StatefulSet.
 
@@ -11,8 +11,8 @@ The image is `docker.io/m8flow/minio`, MinIO `RELEASE.2025-01-20T14-49-07Z` rebu
 Charts are published as OCI artifacts to GitHub Container Registry. No `helm repo add` is needed.
 
 ```console
-helm install m8flow-minio oci://ghcr.io/aot-technologies/charts/m8flow-minio \
-  --version 1.1.0 \
+helm install m8flow-minio oci://ghcr.io/aot-technologies/m8flow-charts/m8flow-minio \
+  --version 1.1.1 \
   --namespace <namespace> \
   --values values.yaml
 ```
@@ -20,21 +20,21 @@ helm install m8flow-minio oci://ghcr.io/aot-technologies/charts/m8flow-minio \
 Look at the chart before installing it:
 
 ```console
-helm show readme oci://ghcr.io/aot-technologies/charts/m8flow-minio --version 1.1.0
-helm show values oci://ghcr.io/aot-technologies/charts/m8flow-minio --version 1.1.0
+helm show readme oci://ghcr.io/aot-technologies/m8flow-charts/m8flow-minio --version 1.1.1
+helm show values oci://ghcr.io/aot-technologies/m8flow-charts/m8flow-minio --version 1.1.1
 ```
 
 Upgrade or remove it:
 
 ```console
-helm upgrade m8flow-minio oci://ghcr.io/aot-technologies/charts/m8flow-minio --version <new-version> -n <namespace> -f values.yaml
+helm upgrade m8flow-minio oci://ghcr.io/aot-technologies/m8flow-charts/m8flow-minio --version <new-version> -n <namespace> -f values.yaml
 helm uninstall m8flow-minio -n <namespace>
 ```
 
 Charts are signed with [cosign](https://docs.sigstore.dev/) (keyless). To verify one before you use it:
 
 ```console
-cosign verify ghcr.io/aot-technologies/charts/m8flow-minio:1.1.0 \
+cosign verify ghcr.io/aot-technologies/m8flow-charts/m8flow-minio:1.1.1 \
   --certificate-identity-regexp '^https://github.com/AOT-Technologies/m8flow-charts/\.github/workflows/release\.yaml@refs/heads/main$' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
@@ -45,7 +45,7 @@ Kubernetes: `>=1.25.0-0`
 
 | Repository | Name | Version |
 |------------|------|---------|
-| file://../common | common | 1.0.1 |
+| file://../common | common | 1.0.2 |
 
 ## Prerequisites
 

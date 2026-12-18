@@ -25,7 +25,7 @@ the annotations and the path syntax (see [Routing](#routing)).
 | Need | Notes |
 |------|-------|
 | Kubernetes 1.25 or later | AOT runs EKS 1.36 |
-| Helm 3.8 or later | Helm 4 recommended; charts are pulled from `oci://ghcr.io/aot-technologies/charts` |
+| Helm 3.8 or later | Helm 4 recommended; charts are pulled from `oci://ghcr.io/aot-technologies/m8flow-charts` |
 | An ingress controller | The examples use the AWS Load Balancer Controller (`ingressClassName: alb`) |
 | One hostname with a TLS certificate | Everything is served from it by path, for example `m8flow.example.com` |
 | PostgreSQL | Two databases, each with its own login: one for the backend, one for Keycloak. Never the server's admin login |
@@ -63,7 +63,7 @@ export NS=m8flow                                   # namespace
 export HOST=m8flow.example.com                     # public hostname
 export TAG=2.0.1-rc                                # m8flow release (image tag)
 export CERT_ARN=arn:aws:acm:<region>:<account>:certificate/<id>   # ALB only
-export CHARTS=oci://ghcr.io/aot-technologies/charts
+export CHARTS=oci://ghcr.io/aot-technologies/m8flow-charts
 ```
 
 Chart versions, kept current from each `Chart.yaml` by `make docs`. On `main`
@@ -72,21 +72,21 @@ these are the published versions:
 <!-- chart-versions:start -->
 
 ```bash
-export V_BACKEND=2.0.3
-export V_CELERY_BEAT=1.0.1
-export V_CELERY_WORKER=2.0.3
-export V_DESIGNER=1.0.3
-export V_IAM=1.1.4
-export V_MCP_SERVER_SERVICE=1.2.2
-export V_MINIO=1.1.0
-export V_N8N=1.0.1
-export V_NATS=1.0.1
-export V_NATS_CONSUMER=2.0.2
-export V_NODE_WIRE_PROXY=1.0.2
-export V_NOTIFICATION_WORKER=2.0.2
-export V_POSTGRESQL=1.0.1
-export V_REDIS=1.0.1
-export V_VAULT_PROVISIONER=1.0.1
+export V_BACKEND=2.0.4
+export V_CELERY_BEAT=1.0.2
+export V_CELERY_WORKER=2.0.4
+export V_DESIGNER=1.0.4
+export V_IAM=1.1.5
+export V_MCP_SERVER_SERVICE=1.2.3
+export V_MINIO=1.1.1
+export V_N8N=1.0.2
+export V_NATS=1.0.2
+export V_NATS_CONSUMER=2.0.3
+export V_NODE_WIRE_PROXY=1.0.3
+export V_NOTIFICATION_WORKER=2.0.3
+export V_POSTGRESQL=1.0.2
+export V_REDIS=1.0.2
+export V_VAULT_PROVISIONER=1.0.2
 ```
 
 <!-- chart-versions:end -->

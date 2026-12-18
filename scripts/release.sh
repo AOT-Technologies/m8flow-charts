@@ -18,7 +18,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 owner="${GITHUB_REPOSITORY_OWNER:-aot-technologies}"
-REGISTRY="${REGISTRY:-ghcr.io/${owner,,}/charts}"
+REGISTRY="${REGISTRY:-ghcr.io/${owner,,}/m8flow-charts}"
 SIGN="${SIGN:-1}"
 DRY_RUN="${DRY_RUN:-0}"
 REPOSITORY="${GITHUB_REPOSITORY:-AOT-Technologies/m8flow-charts}"

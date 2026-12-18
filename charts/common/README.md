@@ -1,14 +1,14 @@
 # common
 
-![Version: 1.0.1](https://img.shields.io/badge/Version-1.0.1-informational?style=flat-square) ![Type: library](https://img.shields.io/badge/Type-library-informational?style=flat-square) ![AppVersion: 2.31.3](https://img.shields.io/badge/AppVersion-2.31.3-informational?style=flat-square)
+![Version: 1.0.2](https://img.shields.io/badge/Version-1.0.2-informational?style=flat-square) ![Type: library](https://img.shields.io/badge/Type-library-informational?style=flat-square) ![AppVersion: 2.31.3](https://img.shields.io/badge/AppVersion-2.31.3-informational?style=flat-square)
 
 ## Installing the chart
 
 Charts are published as OCI artifacts to GitHub Container Registry. No `helm repo add` is needed.
 
 ```console
-helm install common oci://ghcr.io/aot-technologies/charts/common \
-  --version 1.0.1 \
+helm install common oci://ghcr.io/aot-technologies/m8flow-charts/common \
+  --version 1.0.2 \
   --namespace <namespace> \
   --values values.yaml
 ```
@@ -16,21 +16,21 @@ helm install common oci://ghcr.io/aot-technologies/charts/common \
 Look at the chart before installing it:
 
 ```console
-helm show readme oci://ghcr.io/aot-technologies/charts/common --version 1.0.1
-helm show values oci://ghcr.io/aot-technologies/charts/common --version 1.0.1
+helm show readme oci://ghcr.io/aot-technologies/m8flow-charts/common --version 1.0.2
+helm show values oci://ghcr.io/aot-technologies/m8flow-charts/common --version 1.0.2
 ```
 
 Upgrade or remove it:
 
 ```console
-helm upgrade common oci://ghcr.io/aot-technologies/charts/common --version <new-version> -n <namespace> -f values.yaml
+helm upgrade common oci://ghcr.io/aot-technologies/m8flow-charts/common --version <new-version> -n <namespace> -f values.yaml
 helm uninstall common -n <namespace>
 ```
 
 Charts are signed with [cosign](https://docs.sigstore.dev/) (keyless). To verify one before you use it:
 
 ```console
-cosign verify ghcr.io/aot-technologies/charts/common:1.0.1 \
+cosign verify ghcr.io/aot-technologies/m8flow-charts/common:1.0.2 \
   --certificate-identity-regexp '^https://github.com/AOT-Technologies/m8flow-charts/\.github/workflows/release\.yaml@refs/heads/main$' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```

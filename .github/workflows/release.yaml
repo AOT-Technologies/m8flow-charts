@@ -1,6 +1,6 @@
 name: Release charts
 
-# Publishes charts to oci://ghcr.io/aot-technologies/charts when they reach
+# Publishes charts to oci://ghcr.io/aot-technologies/m8flow-charts when they reach
 # main. Every chart whose Chart.yaml version is not in the registry yet is
 # packaged at exactly that version, pushed, signed with cosign (keyless, this
 # workflow's identity) and given a GitHub Release with the .tgz attached.
