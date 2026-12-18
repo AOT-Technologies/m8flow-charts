@@ -52,26 +52,12 @@ values, prerequisites and every parameter.
 | [m8flow-frontend](charts/m8flow-frontend) | UI of m8flow 1.x; replaced by designer |
 | [common](charts/common) | Library chart with shared helpers, bundled into every chart |
 
-## Installing m8flow
+## Deploying m8flow
 
-m8flow is several charts installed into one namespace. In order:
-
-1. **Shared services**, unless the namespace already has them:
-   `m8flow-redis`, `m8flow-minio`, `m8flow-nats`. PostgreSQL is expected to be
-   a managed database; `m8flow-postgresql` is for development only.
-2. **Secrets.** The application charts read credentials from existing
-   Kubernetes Secrets (`existingSecret` and similar), never from values.
-   Create them first, from your secret manager.
-3. **`m8flow-iam`.** Wait until its log says the realm configuration is
-   complete, not just until the pod is running: the realm setup takes several
-   minutes.
-4. **`m8flow-backend`.**
-5. **The workers:** `m8flow-celery-worker`, `m8flow-celery-beat`,
-   `m8flow-nats-consumer`, `m8flow-notification-worker`, and
-   `m8flow-vault-provisioner` if Vault is enabled.
-6. **`m8flow-node-wire-proxy`.**
-7. **`m8flow-designer`**, last, so its catch-all `/` route is evaluated after
-   the backend's and Keycloak's.
+m8flow is several charts installed into one namespace, in a set order.
+**[charts/README.md](charts/README.md) is the step-by-step guide**: what you
+need, storage, the Secrets each chart reads, the install order with commands
+and values, the checks, and upgrades.
 
 ### One image tag for the backend family
 

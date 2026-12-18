@@ -10,7 +10,7 @@ m8flow's Model Context Protocol (MCP) server. It exposes m8flow's REST API and p
 
 ## Required values
 
-The chart refuses to render until these are set:
+The chart refuses to render until these are set, unless `existingSecret` names a Secret you created with the keys `CLIENT_SECRET` (the `m8flow-backend` Keycloak client's secret) and `M8FLOW_BEARER_TOKEN` (may be empty). That is the recommended way.
 
 | Value | Why |
 |-------|-----|

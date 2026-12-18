@@ -1,6 +1,6 @@
 # m8flow-iam
 
-![Version: 1.1.3](https://img.shields.io/badge/Version-1.1.3-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 2.0.0](https://img.shields.io/badge/AppVersion-2.0.0-informational?style=flat-square)
+![Version: 1.1.4](https://img.shields.io/badge/Version-1.1.4-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 2.0.0](https://img.shields.io/badge/AppVersion-2.0.0-informational?style=flat-square)
 
 Keycloak 26 with the m8flow theme and realm configuration: single sign-on, multi-tenant organisations and role-based access for m8flow. It runs as a StatefulSet and stores its data in an external PostgreSQL database.
 
@@ -10,7 +10,7 @@ Charts are published as OCI artifacts to GitHub Container Registry. No `helm rep
 
 ```console
 helm install m8flow-iam oci://ghcr.io/aot-technologies/charts/m8flow-iam \
-  --version 1.1.3 \
+  --version 1.1.4 \
   --namespace <namespace> \
   --values values.yaml
 ```
@@ -18,8 +18,8 @@ helm install m8flow-iam oci://ghcr.io/aot-technologies/charts/m8flow-iam \
 Look at the chart before installing it:
 
 ```console
-helm show readme oci://ghcr.io/aot-technologies/charts/m8flow-iam --version 1.1.3
-helm show values oci://ghcr.io/aot-technologies/charts/m8flow-iam --version 1.1.3
+helm show readme oci://ghcr.io/aot-technologies/charts/m8flow-iam --version 1.1.4
+helm show values oci://ghcr.io/aot-technologies/charts/m8flow-iam --version 1.1.4
 ```
 
 Upgrade or remove it:
@@ -32,7 +32,7 @@ helm uninstall m8flow-iam -n <namespace>
 Charts are signed with [cosign](https://docs.sigstore.dev/) (keyless). To verify one before you use it:
 
 ```console
-cosign verify ghcr.io/aot-technologies/charts/m8flow-iam:1.1.3 \
+cosign verify ghcr.io/aot-technologies/charts/m8flow-iam:1.1.4 \
   --certificate-identity-regexp '^https://github.com/AOT-Technologies/m8flow-charts/\.github/workflows/release\.yaml@refs/heads/main$' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
@@ -47,7 +47,7 @@ Kubernetes: `>=1.25.0-0`
 
 ## Required values
 
-The chart refuses to render until these are set:
+The chart refuses to render until these are set. With `auth.existingSecret`, only `image.tag` is required: the Secret supplies the database connection instead (see [Credentials](#credentials)).
 
 | Value | Why |
 |-------|-----|
@@ -58,13 +58,27 @@ The chart refuses to render until these are set:
 
 ## Prerequisites
 
-- A PostgreSQL database for Keycloak, reachable from the cluster (`externalDatabase.*`). Use `externalDatabase.existingSecret` to keep the password out of values.
+- A PostgreSQL database and login for Keycloak, reachable from the cluster.
+- For any environment you keep, a Secret with Keycloak's credentials, named in `auth.existingSecret` (see [Credentials](#credentials)).
 - An ingress controller. The defaults target the AWS Load Balancer Controller (`ingressClassName: alb`).
 - `image.tag` set to a released `m8flow-keycloak` tag. The image carries the m8flow realm, theme and providers.
 
-## Admin credentials
+## Credentials
 
-The chart stores Keycloak's bootstrap admin and m8flow super-admin passwords in the release's Secret. If you don't set them, the chart generates random ones on first install and keeps them on later `helm upgrade`s by reading the existing Secret (Helm `lookup`).
+Recommended: create the Secret yourself and set `auth.existingSecret` and `extraEnvVarsSecret` to its name. The chart then creates no Secret, and the database values above are not needed. The Secret must hold:
+
+| Key | Value |
+|-----|-------|
+| `KC_DB` | `postgres` |
+| `KC_DB_URL` | `jdbc:postgresql://<host>:<port>/<database>` |
+| `KC_DB_USERNAME`, `KC_DB_PASSWORD` | Keycloak's database login |
+| `KEYCLOAK_ADMIN`, `KEYCLOAK_ADMIN_PASSWORD` | Master realm admin |
+| `KC_BOOTSTRAP_ADMIN_USERNAME`, `KC_BOOTSTRAP_ADMIN_PASSWORD` | The same admin, under Keycloak 26's names |
+| `KEYCLOAK_SUPER_ADMIN_USER`, `KEYCLOAK_SUPER_ADMIN_PASSWORD` | m8flow's platform super-admin |
+| `M8FLOW_KEYCLOAK_SPOKE_CLIENT_SECRET`, `M8FLOW_KEYCLOAK_MASTER_CLIENT_SECRET` | Secret of the `m8flow-backend` client; the backend's Secret holds the same value |
+| `MINIO_ENDPOINT` | Not secret; for example `http://m8flow-minio:9000` |
+
+Without `auth.existingSecret` the chart stores Keycloak's bootstrap admin and m8flow super-admin passwords in the release's Secret. If you don't set them, the chart generates random ones on first install and keeps them on later `helm upgrade`s by reading the existing Secret (Helm `lookup`).
 
 `lookup` returns nothing when the chart is rendered without cluster access: `helm template`, `--dry-run`, and GitOps tools such as Argo CD. There the chart generates **new** passwords on every render. Set the passwords explicitly for any environment managed that way.
 

@@ -2,7 +2,7 @@ apiVersion: v2
 name: m8flow-mcp-server-service
 description: Standalone Model Context Protocol (MCP) server for m8flow that exposes platform REST API endpoints and process execution capabilities as structured MCP tools over HTTP for AI agents.
 type: application
-version: 1.2.1
+version: 1.2.2
 appVersion: 2.0.0
 kubeVersion: '>=1.25.0-0'
 home: https://github.com/AOT-Technologies/m8flow
@@ -38,3 +38,5 @@ annotations:
       description: "README generated with helm-docs: install from oci://ghcr.io/aot-technologies/charts, required values, and a description for every value."
     - kind: removed
       description: "Values no template read, so setting them had no effect: maxSizePayload, configuration, ExtraContainer, selector."
+    - kind: fixed
+      description: "README: mcp.keycloak.clientSecret is only required without existingSecret, and the keys that Secret must hold are listed."

@@ -58,8 +58,10 @@ Never use `+build` metadata in a version: OCI tags cannot hold `+`.
 ### Describing the change
 
 List the changes of the new version in the `artifacthub.io/changes`
-annotation, replacing the previous version's list. The release notes are
-built from it.
+annotation. The release notes are built from it. If the previous version was
+published, replace its list; if it never reached `main` (it only existed on
+`develop`), add to it, so the first published version's notes cover
+everything since the last release.
 
 ```yaml
 annotations:
@@ -90,6 +92,10 @@ image:
 
 Keep the blank line after the comment: it stops the following `##` lines
 from being appended to the description.
+
+The deployment guide, [charts/README.md](charts/README.md), is written by
+hand except its chart-version block, which `make docs` regenerates. Keep its
+commands working when a chart's values change.
 
 Shared README sections (installing, verifying, license) live in
 [`_templates.gotmpl`](_templates.gotmpl). A chart's own text, such as
