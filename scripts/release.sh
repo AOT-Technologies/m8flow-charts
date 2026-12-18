@@ -34,16 +34,34 @@ log() { echo "== $*"; }
 run() { if [[ "$DRY_RUN" == "1" ]]; then echo "   (dry run) $*"; else "$@"; fi; }
 
 # Prints the digest and returns 0 when the version exists, returns 1 when it
-# does not, and 2 on any other error, so a registry outage can never look like
-# "not published" and lead to an overwrite.
+# does not, and 2 when that cannot be established, so an auth problem or a
+# registry outage can never look like "not published" and lead to an
+# overwrite.
+#
+# GHCR answers "denied" (403) both for a package that does not exist yet and
+# for one this token cannot read, so "denied" alone proves nothing. Every
+# version this script publishes also gets a GitHub Release <chart>-<version>:
+# when that Release exists, the version is published and we refuse to push.
 published_digest() {
-  local ref=$1 version=$2 out
+  local ref=$1 name=$2 version=$3 out rel
   if out=$(helm show chart "$ref" --version "$version" 2>&1); then
     sed -n 's/^Digest: //p' <<<"$out"
     return 0
   fi
-  if grep -qE ': not found$|response status code 40[34]|denied' <<<"$out"; then
+  # The package exists and this version is not in it.
+  if grep -qE ': not found$|response status code 404|MANIFEST_UNKNOWN|NAME_UNKNOWN' <<<"$out"; then
     return 1
+  fi
+  if grep -qE 'response status code 403|denied' <<<"$out"; then
+    if rel=$(gh api "repos/${REPOSITORY}/releases/tags/${name}-${version}" 2>&1 >/dev/null); then
+      echo "::error::$name $version has a GitHub Release but the registry denied reading it; refusing to push over it: $out" >&2
+      return 2
+    fi
+    if grep -q 'HTTP 404' <<<"$rel"; then
+      return 1   # never released: a new package or a new version
+    fi
+    echo "::error::cannot check the GitHub Release for $name $version: $rel" >&2
+    return 2
   fi
   echo "::error::cannot tell whether $ref:$version is published: $out" >&2
   return 2
@@ -85,7 +103,7 @@ for chart in $(find charts -mindepth 1 -maxdepth 1 -type d | sort); do
   ref="oci://$REGISTRY/$name"
 
   rc=0
-  digest=$(published_digest "$ref" "$version") || rc=$?
+  digest=$(published_digest "$ref" "$name" "$version") || rc=$?
   if [[ "$rc" == "2" ]]; then
     exit 1
   fi
