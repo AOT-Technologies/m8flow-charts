@@ -1,0 +1,31 @@
+{{ template "m8flow.header" . }}
+
+The primary m8flow user interface (next-gen): a Vite single-page app served by nginx. The same nginx proxies `/v1.0` to the backend, so `backendBaseUrl` must point at the in-cluster `m8flow-backend` Service.
+
+{{ template "m8flow.deprecated" . }}
+
+{{ template "m8flow.install" . }}
+
+{{ template "m8flow.requirements" . }}
+
+## Required values
+
+The chart refuses to render until these are set:
+
+| Value | Why |
+|-------|-----|
+| `image.tag` | A released m8flow-designer tag (X.Y.Z-rc) |
+| `backendBaseUrl` | The in-cluster backend, e.g. http://m8flow-backend.<namespace>.svc.cluster.local:8000 |
+
+## Prerequisites
+
+- `m8flow-backend` reachable in the cluster, at the URL set in `backendBaseUrl` (for example `http://m8flow-backend.<namespace>.svc.cluster.local:8000`).
+- An ingress controller. The defaults target the AWS Load Balancer Controller (`ingressClassName: alb`).
+
+## Ingress
+
+With `ingress.enabled=true` the designer is served at the root path of `ingress.hostname`, behind the same load balancer as the backend's `/api` path when both use the same ingress group.
+
+{{ template "m8flow.values" . }}
+
+{{ template "m8flow.footer" . }}

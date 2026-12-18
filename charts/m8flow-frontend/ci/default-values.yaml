@@ -1,0 +1,3 @@
+# Minimal values for CI (ct lint/install, helm template + kubeconform).
+# Placeholders only: never real hosts, tags or credentials.
+{}

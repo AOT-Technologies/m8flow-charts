@@ -1,0 +1,32 @@
+{{ template "m8flow.header" . }}
+
+The [n8n](https://n8n.io) workflow automation engine (`docker.n8n.io/n8nio/n8n`), deployed next to m8flow for integrations, webhooks and multi-service automations that m8flow processes can call.
+
+{{ template "m8flow.deprecated" . }}
+
+{{ template "m8flow.install" . }}
+
+{{ template "m8flow.requirements" . }}
+
+## Required values
+
+The chart refuses to render until these are set:
+
+| Value | Why |
+|-------|-----|
+| `n8n.host` | E.g. n8n.demo.m8flow.ai. Without it n8n assumes localhost, and the editor UI's own REST/telemetry calls fail with net::ERR_CONNECTION_REFUSED in the browser |
+| `n8n.webhookUrl` | E.g. https://n8n.demo.m8flow.ai/. This is what actually controls the editor UI's own computed base URL, not just webhooks despite the name |
+
+## Prerequisites
+
+- A pre-created PersistentVolumeClaim for n8n's data directory (`persistence.existingClaim`, mounted at `/home/node/.n8n`). The chart does not provision storage.
+- `n8n.host` and `n8n.webhookUrl` set to the public hostname and URL. Without them n8n assumes `localhost` and its editor's own API calls fail in the browser.
+- An ingress controller and a TLS certificate for that hostname.
+
+## Ingress
+
+n8n listens on port 5678. By default it gets its own ingress (and, with the AWS Load Balancer Controller, its own load balancer) rather than sharing the backend's ingress group, because webhooks are called by outside systems.
+
+{{ template "m8flow.values" . }}
+
+{{ template "m8flow.footer" . }}

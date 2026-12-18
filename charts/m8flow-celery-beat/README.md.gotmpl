@@ -1,0 +1,61 @@
+{{ template "m8flow.header" . }}
+
+Publishes the periodic timer poll. Beat sends `m8flow_backend.scheduler.poll_due_task` to the Celery queue every `M8FLOW_SCHEDULER_POLL_SECONDS` (10 by default); `m8flow-celery-worker` runs it and starts whatever BPMN timers are due.
+
+Without Beat the task is registered on the worker but nothing ever publishes it, so timer events never fire. Celery Beat is the only scheduler in next-gen.
+
+Beat runs the `m8flow-backend` image with a different command. It publishes only: it executes no task, serves no traffic and never migrates the database. There is deliberately no Service, no Ingress and no HPA.
+
+{{ template "m8flow.deprecated" . }}
+
+{{ template "m8flow.install" . }}
+
+{{ template "m8flow.requirements" . }}
+
+## Required values
+
+The chart refuses to render until these are set:
+
+| Value | Why |
+|-------|-----|
+| `image.tag` | A released m8flow-backend tag (X.Y.Z-rc), the same as m8flow-backend's |
+| `existingSecret` | The same Secret as m8flow-backend's (created from AWS Secrets Manager) |
+
+## Exactly one instance
+
+Every Beat publishes the same poll, so two of them double every timer poll.
+
+- `replicaCount` must stay `1`; `templates/deployment.yaml` refuses any other value.
+- The update strategy is `Recreate`, because a rolling update would run the old and new Beat together for the overlap.
+- Never add an HPA.
+
+## Prerequisites
+
+- `m8flow-backend` installed in the namespace (its ConfigMap is loaded first).
+- `m8flow-celery-worker` running, or nothing executes the published poll.
+- `m8flow-redis` running: the Celery broker.
+- The Secret named in `existingSecret`, the same one the backend uses.
+- `image.tag` set to the tag `m8flow-backend` runs. Beat imports the backend's Celery app, so deploy it with the backend, never on its own.
+
+## Configuration
+
+Environment variables come from three places. For a key set in more than one, the last wins:
+
+1. `sharedConfigMap` (default `m8flow-backend`): the backend's settings.
+2. This chart's `config`: settings specific to this workload.
+3. `existingSecret`: database, broker and other credentials.
+
+The container command sets up the same environment as the backend's `bin/run_m8flow_celery_worker.sh` before starting Beat, because that script has `worker` and `flower` modes but no `beat` mode.
+
+## Checking it
+
+```console
+kubectl logs -n <namespace> deploy/m8flow-celery-beat | grep -i "Scheduler: Sending due task"
+kubectl logs -n <namespace> deploy/m8flow-celery-worker | grep -c poll_due_task
+```
+
+Beat logs a line per poll, and the worker logs each execution. In the app, a process with a timer should advance once the timer is due.
+
+{{ template "m8flow.values" . }}
+
+{{ template "m8flow.footer" . }}

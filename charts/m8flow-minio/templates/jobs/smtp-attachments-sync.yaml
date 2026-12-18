@@ -1,4 +1,10 @@
 {{- if .Values.smtpAttachments.enabled }}
+{{- if and .Values.smtpAttachments.persistence.enabled (not .Values.smtpAttachments.persistence.existingClaim) }}
+{{- fail "smtpAttachments.persistence.enabled needs smtpAttachments.persistence.existingClaim: a Job cannot create its own PersistentVolumeClaim. Set existingClaim, or enabled=false for an emptyDir." }}
+{{- end }}
+{{- if and .Values.smtpAttachments.hostAttachments.persistence.enabled (not .Values.smtpAttachments.hostAttachments.persistence.existingClaim) }}
+{{- fail "smtpAttachments.hostAttachments.persistence.enabled needs smtpAttachments.hostAttachments.persistence.existingClaim: a Job cannot create its own PersistentVolumeClaim. Set existingClaim, or enabled=false for an emptyDir." }}
+{{- end }}
 apiVersion: batch/v1
 kind: Job
 metadata:
@@ -115,60 +121,9 @@ spec:
         {{- else if .Values.smtpAttachments.hostAttachments.persistence.existingClaim }}
         - name: host-attachments
           persistentVolumeClaim:
-            claimName: {{ printf "%s" (tpl .Values.smtpAttachments.persistence.existingClaim .) }}
+            claimName: {{ printf "%s" (tpl .Values.smtpAttachments.hostAttachments.persistence.existingClaim .) }}
         {{- end }}          
       {{- if .Values.smtpAttachments.extraVolumes }}
       {{- include "common.tplvalues.render" (dict "value" .Values.smtpAttachments.extraVolumes "context" $) | nindent 8 }}
       {{- end }}
-  {{- if or (and .Values.smtpAttachments.persistence.enabled (not .Values.smtpAttachments.persistence.existingClaim)) (and .Values.smtpAttachments.hostAttachments.persistence.enabled (not .Values.smtpAttachments.hostAttachments.persistence.existingClaim)) }}
-  volumeClaimTemplates:
-    {{- if and .Values.smtpAttachments.persistence.enabled (not .Values.smtpAttachments.persistence.existingClaim) }}
-    - apiVersion: v1
-      kind: PersistentVolumeClaim
-      metadata:
-        name: smtp-attachments
-        {{- if .Values.smtpAttachments.persistence.annotations }}
-        annotations: {{- include "common.tplvalues.render" (dict "value" .Values.smtpAttachments.persistence.annotations "context" $) | nindent 10 }}
-        {{- end }}
-        {{- if .Values.smtpAttachments.persistence.labels }}
-        labels: {{- include "common.tplvalues.render" (dict "value" .Values.smtpAttachments.persistence.labels "context" $) | nindent 10 }}
-        {{- end }}
-      spec:
-        accessModes:
-        {{- range .Values.smtpAttachments.persistence.accessModes }}
-          - {{ . | quote }}
-        {{- end }}
-        resources:
-          requests:
-            storage: {{ .Values.smtpAttachments.persistence.size | quote }}
-        {{- include "common.storage.class" (dict "persistence" .Values.smtpAttachments.persistence "global" .Values.global) | nindent 8 }}
-        {{- if .Values.smtpAttachments.persistence.selector }}
-        selector: {{- include "common.tplvalues.render" (dict "value" .Values.smtpAttachments.persistence.selector "context" $) | nindent 10 }}
-        {{- end -}}
-    {{- end }}
-    {{- if and .Values.smtpAttachments.hostAttachments.persistence.enabled (not .Values.smtpAttachments.hostAttachments.persistence.existingClaim) }}
-    - apiVersion: v1
-      kind: PersistentVolumeClaim
-      metadata:
-        name: host-attachments
-        {{- if .Values.smtpAttachments.hostAttachments.persistence.annotations }}
-        annotations: {{- include "common.tplvalues.render" (dict "value" .Values.smtpAttachments.hostAttachments.persistence.annotations "context" $) | nindent 10 }}
-        {{- end }}
-        {{- if .Values.smtpAttachments.hostAttachments.persistence.labels }}
-        labels: {{- include "common.tplvalues.render" (dict "value" .Values.smtpAttachments.hostAttachments.persistence.labels "context" $) | nindent 10 }}
-        {{- end }}
-      spec:
-        accessModes:
-        {{- range .Values.smtpAttachments.hostAttachments.persistence.accessModes }}
-          - {{ . | quote }}
-        {{- end }}
-        resources:
-          requests:
-            storage: {{ .Values.smtpAttachments.hostAttachments.persistence.size | quote }}
-        {{- include "common.storage.class" (dict "persistence" .Values.smtpAttachments.hostAttachments.persistence "global" .Values.global) | nindent 8 }}
-        {{- if .Values.smtpAttachments.hostAttachments.persistence.selector }}
-        selector: {{- include "common.tplvalues.render" (dict "value" .Values.smtpAttachments.hostAttachments.persistence.selector "context" $) | nindent 10 }}
-        {{- end -}}
-    {{- end }}
-  {{- end }}      
 {{- end }}

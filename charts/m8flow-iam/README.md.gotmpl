@@ -1,0 +1,36 @@
+{{ template "m8flow.header" . }}
+
+Keycloak 26 with the m8flow theme and realm configuration: single sign-on, multi-tenant organisations and role-based access for m8flow. It runs as a StatefulSet and stores its data in an external PostgreSQL database.
+
+{{ template "m8flow.deprecated" . }}
+
+{{ template "m8flow.install" . }}
+
+{{ template "m8flow.requirements" . }}
+
+## Required values
+
+The chart refuses to render until these are set:
+
+| Value | Why |
+|-------|-----|
+| `image.tag` | A released m8flow-keycloak tag (X.Y.Z-rc) |
+| `externalDatabase.host` | Your RDS endpoint |
+| `externalDatabase.user` | Non-root username for Keycloak |
+| `externalDatabase.password` | Password for the non-root username for Keycloak |
+
+## Prerequisites
+
+- A PostgreSQL database for Keycloak, reachable from the cluster (`externalDatabase.*`). Use `externalDatabase.existingSecret` to keep the password out of values.
+- An ingress controller. The defaults target the AWS Load Balancer Controller (`ingressClassName: alb`).
+- `image.tag` set to a released `m8flow-keycloak` tag. The image carries the m8flow realm, theme and providers.
+
+## Admin credentials
+
+The chart stores Keycloak's bootstrap admin and m8flow super-admin passwords in the release's Secret. If you don't set them, the chart generates random ones on first install and keeps them on later `helm upgrade`s by reading the existing Secret (Helm `lookup`).
+
+`lookup` returns nothing when the chart is rendered without cluster access: `helm template`, `--dry-run`, and GitOps tools such as Argo CD. There the chart generates **new** passwords on every render. Set the passwords explicitly for any environment managed that way.
+
+{{ template "m8flow.values" . }}
+
+{{ template "m8flow.footer" . }}

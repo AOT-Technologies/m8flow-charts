@@ -1,5 +1,9 @@
+# replicaCount -- Number of pod replicas
+
 replicaCount: 1
 image:
+  # image.registry -- Image registry
+
   registry: docker.io
   # The real published image is "m8flow/mcp-server", not
   # "m8flow/m8flow-mcp-server-service" - this repo's own docker-compose.yml
@@ -8,80 +12,109 @@ image:
   # Previously pinned to a ticket-based tag ("M8F-345-mcp-server") since no
   # latest/semver tag existed at the time - a real "latest" tag is now
   # published, use that instead of chasing ticket-tag churn.
+  # image.repository -- Image repository
+
   repository: m8flow/m8flow-mcp
+  # image.pullPolicy -- Image pull policy
+
   pullPolicy: Always
-  # Overrides the image tag whose default is the chart appVersion.
-  tag: "latest"
+  # Overrides the image tag whose default is the chart appVersion. Set the
+  # m8flow release you deploy; empty falls back to appVersion, never "latest".
+  # image.tag -- Image tag. Pin a released version; never `latest`
+
+  tag: ""
     ## Optionally specify an array of imagePullSecrets (secrets must be manually created in the namespace)
   ## ref: https://kubernetes.io/docs/tasks/configure-pod-container/pull-image-private-registry/
   ## Example:
   ## pullSecrets:
   ##   - myRegistryKeySecretName
   ##
+  # image.pullSecrets -- Names of Secrets used to pull the image from a private registry
+
   pullSecrets: []
-## @param nameOverride String to partially override common.names.fullname
+# nameOverride -- String to partially override common.names.fullname
+
 ##
 nameOverride: ""
-## @param fullnameOverride String to fully override common.names.fullname
+# fullnameOverride -- String to fully override common.names.fullname
+
 ##
 fullnameOverride: ""
-## @param commonLabels Labels to add to all deployed objects
+# commonLabels -- Labels to add to all deployed objects
+
 ##
 commonLabels: {}
-## @param commonAnnotations Annotations to add to all deployed objects
+# commonAnnotations -- Annotations to add to all deployed objects
+
 ##
 commonAnnotations: {}
 
-## @param tolerations Tolerations for pod assignment
+# tolerations -- Tolerations for pod assignment
+
 ## ref: https://kubernetes.io/docs/concepts/configuration/taint-and-toleration/
 ##
 tolerations: []
-## @param nodeSelector Node labels for pod assignment
+# nodeSelector -- Node labels for pod assignment
+
 ## ref: https://kubernetes.io/docs/concepts/scheduling-eviction/assign-pod-node/
 ##
 nodeSelector: {}
-## @param affinity Affinity for pod assignment
+# affinity -- Affinity for pod assignment
+
 ## Ref: https://kubernetes.io/docs/concepts/configuration/assign-pod-node/#affinity-and-anti-affinity
 ## Note: podAffinityPreset, podAntiAffinityPreset, and nodeAffinityPreset will be ignored when it's set
 ##
 affinity: {}
-## @param priorityClassName Pod priority
+# priorityClassName -- Pod priority
+
 ## ref: https://kubernetes.io/docs/concepts/configuration/pod-priority-preemption/
 ##
 priorityClassName: ""
-## @param schedulerName Name of the k8s scheduler (other than default)
+# schedulerName -- Name of the k8s scheduler (other than default)
+
 ## ref: https://kubernetes.io/docs/tasks/administer-cluster/configure-multiple-schedulers/
 ##
 schedulerName: ""
-## @param terminationGracePeriodSeconds In seconds, time the given to the m8flow-mcp-server-service pod needs to terminate gracefully
+# terminationGracePeriodSeconds -- In seconds, time the given to the m8flow-mcp-server-service pod needs to terminate gracefully
+
 ## ref: https://kubernetes.io/docs/concepts/workloads/pods/pod/#termination-of-pods
 ##
 terminationGracePeriodSeconds: ""
-## @param topologySpreadConstraints Topology Spread Constraints for pod assignment
+# topologySpreadConstraints -- Topology Spread Constraints for pod assignment
+
 ## https://kubernetes.io/docs/concepts/workloads/pods/pod-topology-spread-constraints/
 ## The value is evaluated as a template
 ##
 topologySpreadConstraints: []
 
 diagnosticMode:
-  ## @param diagnosticMode.enabled Enable diagnostic mode (all probes will be disabled and the command will be overridden)
+  # diagnosticMode.enabled -- Enable diagnostic mode (all probes will be disabled and the command will be overridden)
+
   ##
   enabled: false
-  ## @param diagnosticMode.command Command to override all containers in the deployment
+  # diagnosticMode.command -- Command to override all containers in the deployment
+
   ##
   command:
     - sleep
-  ## @param diagnosticMode.args Args to override all containers in the deployment
+  # diagnosticMode.args -- Args to override all containers in the deployment
+
   ##
   args:
     - infinity
 
-## @param livenessProbe.enabled Enable livenessProbe
-## @param livenessProbe.initialDelaySeconds Initial delay seconds for livenessProbe
-## @param livenessProbe.periodSeconds Period seconds for livenessProbe
-## @param livenessProbe.timeoutSeconds Timeout seconds for livenessProbe
-## @param livenessProbe.failureThreshold Failure threshold for livenessProbe
-## @param livenessProbe.successThreshold Success threshold for livenessProbe
+# livenessProbe.enabled -- Enable livenessProbe
+
+# livenessProbe.initialDelaySeconds -- Initial delay seconds for livenessProbe
+
+# livenessProbe.periodSeconds -- Period seconds for livenessProbe
+
+# livenessProbe.timeoutSeconds -- Timeout seconds for livenessProbe
+
+# livenessProbe.failureThreshold -- Failure threshold for livenessProbe
+
+# livenessProbe.successThreshold -- Success threshold for livenessProbe
+
 ##
 livenessProbe:
   enabled: true
@@ -92,12 +125,18 @@ livenessProbe:
   successThreshold: 1
 ## Configure extra options for readiness probe
 ## ref: https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-probes/#configure-probes
-## @param readinessProbe.enabled Enable readinessProbe
-## @param readinessProbe.initialDelaySeconds Initial delay seconds for readinessProbe
-## @param readinessProbe.periodSeconds Period seconds for readinessProbe
-## @param readinessProbe.timeoutSeconds Timeout seconds for readinessProbe
-## @param readinessProbe.failureThreshold Failure threshold for readinessProbe
-## @param readinessProbe.successThreshold Success threshold for readinessProbe
+# readinessProbe.enabled -- Enable readinessProbe
+
+# readinessProbe.initialDelaySeconds -- Initial delay seconds for readinessProbe
+
+# readinessProbe.periodSeconds -- Period seconds for readinessProbe
+
+# readinessProbe.timeoutSeconds -- Timeout seconds for readinessProbe
+
+# readinessProbe.failureThreshold -- Failure threshold for readinessProbe
+
+# readinessProbe.successThreshold -- Success threshold for readinessProbe
+
 ##
 readinessProbe:
   enabled: true
@@ -107,32 +146,47 @@ readinessProbe:
   failureThreshold: 6
   successThreshold: 1
 
+# hostAliases -- Extra /etc/hosts entries for the pods
+
 hostAliases: []
 
 serviceAccount:
   # Specifies whether a service account should be created
+  # serviceAccount.create -- Create a ServiceAccount for the pods
+
   create: true
   # Annotations to add to the service account
+  # serviceAccount.annotations -- Annotations for the ServiceAccount (for example an IAM role for IRSA)
+
   annotations: {}
   # The name of the service account to use.
   # If not set and create is true, a name is generated using the fullname template
+  # serviceAccount.name -- ServiceAccount name. Generated from the release name when empty and `create` is true
+
   name: ""
-  ## @param automountServiceAccountToken Mount Service Account token in pod
+  # automountServiceAccountToken -- Mount Service Account token in pod
+
   ##
+  # serviceAccount.automountServiceAccountToken -- Mount the ServiceAccount token in the pods
+
   automountServiceAccountToken: false
-## @param podAnnotations Pod annotations
+# podAnnotations -- Pod annotations
+
 ## Ref: https://kubernetes.io/docs/concepts/overview/working-with-objects/annotations/
 ##
 podAnnotations: {}
-## @param podLabels Extra labels for m8flow-mcp-server-service pods
+# podLabels -- Extra labels for m8flow-mcp-server-service pods
+
 ## ref: https://kubernetes.io/docs/concepts/overview/working-with-objects/labels/
 ##
 podLabels: {}
-## @param podAffinityPreset Pod affinity preset. Ignored if `affinity` is set. Allowed values: `soft` or `hard`
+# podAffinityPreset -- Pod affinity preset. Ignored if `affinity` is set. Allowed values: `soft` or `hard`
+
 ## ref: https://kubernetes.io/docs/concepts/scheduling-eviction/assign-pod-node/#inter-pod-affinity-and-anti-affinity
 ##
 podAffinityPreset: ""
-## @param podAntiAffinityPreset Pod anti-affinity preset. Ignored if `affinity` is set. Allowed values: `soft` or `hard`
+# podAntiAffinityPreset -- Pod anti-affinity preset. Ignored if `affinity` is set. Allowed values: `soft` or `hard`
+
 ## Ref: https://kubernetes.io/docs/concepts/scheduling-eviction/assign-pod-node/#inter-pod-affinity-and-anti-affinity
 ##
 podAntiAffinityPreset: soft
@@ -140,15 +194,18 @@ podAntiAffinityPreset: soft
 ## Ref: https://kubernetes.io/docs/concepts/scheduling-eviction/assign-pod-node/#node-affinity
 ##
 nodeAffinityPreset:
-  ## @param nodeAffinityPreset.type Node affinity preset type. Ignored if `affinity` is set. Allowed values: `soft` or `hard`
+  # nodeAffinityPreset.type -- Node affinity preset type. Ignored if `affinity` is set. Allowed values: `soft` or `hard`
+
   ##
   type: ""
-  ## @param nodeAffinityPreset.key Node label key to match. Ignored if `affinity` is set.
+  # nodeAffinityPreset.key -- Node label key to match. Ignored if `affinity` is set.
+
   ## E.g.
   ## key: "kubernetes.io/e2e-az-name"
   ##
   key: ""
-  ## @param nodeAffinityPreset.values Node label values to match. Ignored if `affinity` is set.
+  # nodeAffinityPreset.values -- Node label values to match. Ignored if `affinity` is set.
+
   ## E.g.
   ## values:
   ##   - e2e-az1
@@ -159,11 +216,16 @@ nodeAffinityPreset:
 ## K8s Security Context for m8flow-mcp-server-service pods
 ## Configure Pods Security Context
 ## ref: https://kubernetes.io/docs/tasks/configure-pod-container/security-context/#set-the-security-context-for-a-pod
-## @param podSecurityContext.enabled Enabled m8flow-mcp-server-service pods' Security Context
-## @param podSecurityContext.fsGroupChangePolicy Set filesystem group change policy
-## @param podSecurityContext.sysctls Set kernel settings using the sysctl interface
-## @param podSecurityContext.supplementalGroups Set filesystem extra groups
-## @param podSecurityContext.fsGroup Set m8flow-mcp-server-service pod's Security Context fsGroup
+# podSecurityContext.enabled -- Enabled m8flow-mcp-server-service pods' Security Context
+
+# podSecurityContext.fsGroupChangePolicy -- Set filesystem group change policy
+
+# podSecurityContext.sysctls -- Set kernel settings using the sysctl interface
+
+# podSecurityContext.supplementalGroups -- Set filesystem extra groups
+
+# podSecurityContext.fsGroup -- Set m8flow-mcp-server-service pod's Security Context fsGroup
+
 ##
 podSecurityContext:
   enabled: false
@@ -173,16 +235,26 @@ podSecurityContext:
   fsGroup: 1001
 ## Configure Container Security Context
 ## ref: https://kubernetes.io/docs/tasks/configure-pod-container/security-context/#set-the-security-context-for-a-pod
-## @param containerSecurityContext.enabled Enabled containers' Security Context
-## @param containerSecurityContext.seLinuxOptions [object,nullable] Set SELinux options in container
-## @param containerSecurityContext.runAsUser Set containers' Security Context runAsUser
-## @param containerSecurityContext.runAsGroup Set containers' Security Context runAsGroup
-## @param containerSecurityContext.runAsNonRoot Set container's Security Context runAsNonRoot
-## @param containerSecurityContext.privileged Set container's Security Context privileged
-## @param containerSecurityContext.readOnlyRootFilesystem Set container's Security Context readOnlyRootFilesystem
-## @param containerSecurityContext.allowPrivilegeEscalation Set container's Security Context allowPrivilegeEscalation
-## @param containerSecurityContext.capabilities.drop List of capabilities to be dropped
-## @param containerSecurityContext.seccompProfile.type Set container's Security Context seccomp profile
+# containerSecurityContext.enabled -- Enabled containers' Security Context
+
+# containerSecurityContext.seLinuxOptions -- Set SELinux options in container
+
+# containerSecurityContext.runAsUser -- Set containers' Security Context runAsUser
+
+# containerSecurityContext.runAsGroup -- Set containers' Security Context runAsGroup
+
+# containerSecurityContext.runAsNonRoot -- Set container's Security Context runAsNonRoot
+
+# containerSecurityContext.privileged -- Set container's Security Context privileged
+
+# containerSecurityContext.readOnlyRootFilesystem -- Set container's Security Context readOnlyRootFilesystem
+
+# containerSecurityContext.allowPrivilegeEscalation -- Set container's Security Context allowPrivilegeEscalation
+
+# containerSecurityContext.capabilities.drop -- List of capabilities to be dropped
+
+# containerSecurityContext.seccompProfile.type -- Set container's Security Context seccomp profile
+
 ##
 containerSecurityContext:
   enabled: false
@@ -197,48 +269,55 @@ containerSecurityContext:
     drop: ["ALL"]
   seccompProfile:
     type: "RuntimeDefault"
-## @param command Override default container command (useful when using custom images)
+# command -- Override default container command (useful when using custom images)
+
 ##
 command: []
-## @param args Override default container args (useful when using custom images)
+# args -- Override default container args (useful when using custom images)
+
 ##
 args: []
-## @param lifecycleHooks for the m8flow-mcp-server-service container(s) to automate configuration before or after startup
+# lifecycleHooks -- for the m8flow-mcp-server-service container(s) to automate configuration before or after startup
+
 ##
 lifecycleHooks: {}
 automountServiceAccountToken: true
-## @param extraEnvVars Extra environment variables to be set on formsflow api container
+# extraEnvVars -- Extra environment variables to be set on formsflow api container
+
 ## Example:
 ## extraEnvVars:
 ##   - name: FOO
 ##     value: "bar"
 ##
 extraEnvVars: []
-## @param extraEnvVarsCM Name of existing ConfigMap containing extra env vars
+# extraEnvVarsCM -- Name of existing ConfigMap containing extra env vars
+
 ##
 extraEnvVarsCM: ""
-## @param extraVolumes Array to add extra volumes (evaluated as a template)
-## extraVolumes:
+# extraVolumes -- Array to add extra volumes (evaluated as a template) extraVolumes:
+
 ##   - name: myvolume
 ##     configMap:
 ##       name: myconfigmap
 ##
 extraVolumes: {}
-## @param extraVolumeMounts Array to add extra mounts (normally used with extraVolumes, evaluated as a template)
-## extraVolumeMounts:
+# extraVolumeMounts -- Array to add extra mounts (normally used with extraVolumes, evaluated as a template) extraVolumeMounts:
+
 ##   - mountPath: /opt/bitnami/desired-path
 ##     name: myvolume
 ##     readOnly: true
 ##
 extraVolumeMounts: {}
 ## sidecars configuration
+# sidecars -- Extra sidecar containers for the pods
+
 sidecars: {}
-ExtraContainer: {}
-  ## nginx configuration for sidecar 
-## @param auth.existingSecret Existing secret containing password,username,dbname and 
+# existingSecret -- Existing secret containing password,username,dbname and
+
   ##
 existingSecret: ""
-## @param updateStrategy.type Set up update strategy for m8flow-mcp-server-service installation.
+# updateStrategy.type -- Set up update strategy for m8flow-mcp-server-service installation.
+
 ## Set to Recreate if you use persistent volume that cannot be mounted by more than one pods to make sure the pods is destroyed first.
 ## ref: https://kubernetes.io/docs/concepts/workloads/controllers/deployment/#strategy
 ## Example:
@@ -251,36 +330,45 @@ existingSecret: ""
 updateStrategy:
   type: RollingUpdate
   rollingUpdate:
+    # updateStrategy.rollingUpdate.maxSurge -- Pods that may be created above the desired count during a rolling update
+
     maxSurge: 25%
+    # updateStrategy.rollingUpdate.maxUnavailable -- Pods that may be unavailable during a rolling update
+
     maxUnavailable: 25%
 
 ## m8flow-mcp-server-service ingress parameters
 ## ref: https://kubernetes.io/docs/concepts/services-networking/ingress/
 ##
 ingress:
-  ## @param ingress.enabled Enable ingress record generation for m8flow-mcp-server-service
+  # ingress.enabled -- Enable ingress record generation for m8flow-mcp-server-service
+
   ##
   enabled: true
-  ## @param ingress.ingressClassName IngressClass that will be be used to implement the Ingress (Kubernetes 1.18+)
-  ## This is supported in Kubernetes 1.18+ and required if you have more than one IngressClass marked as the default for your cluster .
+  # ingress.ingressClassName -- IngressClass that will be be used to implement the Ingress (Kubernetes 1.18+) This is supported in Kubernetes 1.18+ and required if you have more than one IngressClass marked as the default for your cluster .
+
   ## ref: https://kubernetes.io/blog/2020/04/02/improvements-to-the-ingress-api-in-kubernetes-1.18/
   ##
   ingressClassName: ""
-  ## @param ingress.pathType Ingress path type
+  # ingress.pathType -- Ingress path type
+
   ##
   pathType: ImplementationSpecific
-  ## @param ingress.apiVersion Force Ingress API version (automatically detected if not set)
+  # ingress.apiVersion -- Force Ingress API version (automatically detected if not set)
+
   ##
   apiVersion: ""
-  ## @param ingress.controller The ingress controller type. Currently supports `default` and `gce`
-  ## leave as `default` for most ingress controllers.
+  # ingress.controller -- The ingress controller type. Currently supports `default` and `gce` leave as `default` for most ingress controllers.
+
   ## set to `gce` if using the GCE ingress controller
   ##
   controller: default
-  ## @param ingress.hostname Default host for the ingress record (evaluated as template)
+  # ingress.hostname -- Default host for the ingress record (evaluated as template)
+
   ##
   hostname: m8flow-mcp-server-service.local
-  ## @param ingress.path [string] Default path for the ingress record (evaluated as template)
+  # ingress.path -- Default path for the ingress record (evaluated as template)
+
   ##
   # /* wildcard required with pathType: ImplementationSpecific (see
   # m8flow-backend's identical note in operations
@@ -289,11 +377,12 @@ ingress:
   # alongside bare /health, e.g.), not because of anything this chart
   # does.
   path: "/mcp/*"
-  ## @param ingress.servicePort Backend service port to use
-  ## Default is http. Alternative is https.
+  # ingress.servicePort -- Backend service port to use Default is http. Alternative is https.
+
   ##
   servicePort: 8004
-  ## @param ingress.annotations [object] Additional annotations for the Ingress resource. To enable certificate autogeneration, place here your cert-manager annotations.
+  # ingress.annotations -- Additional annotations for the Ingress resource. To enable certificate autogeneration, place here your cert-manager annotations.
+
   ## Use this parameter to set the required annotations for cert-manager, see
   ## ref: https://cert-manager.io/docs/usage/ingress/#supported-annotations
   ## e.g:
@@ -308,31 +397,32 @@ ingress:
   ## nginx.ingress.kubernetes.io/proxy-body-size: 50M
   ## if openshift add annotation
   ## haproxy.router.openshift.io/max-body-size=50m
-  ## @param ingress.labels Additional labels for the Ingress resource.
+  # ingress.labels -- Additional labels for the Ingress resource.
+
   ## e.g:
   ## labels:
   ##   app: m8flow-mcp-server-service
   ##
   labels: {}
-  ## @param ingress.tls Enable TLS configuration for the host defined at `ingress.hostname` parameter
-  ## TLS certificates will be retrieved from a TLS secret with name: `{{- printf "%s-tls" (tpl .Values.ingress.hostname .) }}`
-  ## You can:
+  # ingress.tls -- Enable TLS configuration for the host defined at `ingress.hostname` parameter TLS certificates will be retrieved from a TLS secret with name: `{{- printf "%s-tls" (tpl .Values.ingress.hostname .) }}` You can:
+
   ##   - Use the `ingress.secrets` parameter to create this TLS secret
   ##   - Rely on cert-manager to create it by setting the corresponding annotations
   ##   - Rely on Helm to create self-signed certificates by setting `ingress.selfSigned=true`
   ##
   tls: false
-  ## @param ingress.selfSigned Create a TLS secret for this ingress record using self-signed certificates generated by Helm
+  # ingress.selfSigned -- Create a TLS secret for this ingress record using self-signed certificates generated by Helm
+
   ##
   selfSigned: false
-  ## @param ingress.extraHosts An array with additional hostname(s) to be covered with the ingress record
-  ## e.g:
-  ## extraHosts:
+  # ingress.extraHosts -- An array with additional hostname(s) to be covered with the ingress record e.g: extraHosts:
+
   ##   - name: m8flow-mcp-server-service.local
   ##     path: /
   ##
   extraHosts: []
-  ## @param ingress.extraPaths Any additional arbitrary paths that may need to be added to the ingress under the main host.
+  # ingress.extraPaths -- Any additional arbitrary paths that may need to be added to the ingress under the main host.
+
   ## For example: The ALB ingress controller requires a special rule for handling SSL redirection.
   ## extraPaths:
   ## - path: /*
@@ -341,7 +431,8 @@ ingress:
   ##     servicePort: use-annotation
   ##
   extraPaths: []
-  ## @param ingress.extraTls The tls configuration for additional hostnames to be covered with this ingress record.
+  # ingress.extraTls -- The tls configuration for additional hostnames to be covered with this ingress record.
+
   ## see: https://kubernetes.io/docs/concepts/services-networking/ingress/#tls
   ## extraTls:
   ## - hosts:
@@ -349,8 +440,8 @@ ingress:
   ##   secretName: m8flow-mcp-server-service.local-tls
   ##
   extraTls: []
-  ## @param ingress.secrets If you're providing your own certificates, please use this to add the certificates as secrets
-  ## key and certificate should start with -----BEGIN CERTIFICATE----- or
+  # ingress.secrets -- If you're providing your own certificates, please use this to add the certificates as secrets key and certificate should start with -----BEGIN CERTIFICATE----- or
+
   ## -----BEGIN RSA PRIVATE KEY-----
   ##
   ## name should line up with a tlsSecret set further up
@@ -364,7 +455,8 @@ ingress:
   ##   certificate:
   ##
   secrets: []
-  ## @param ingress.extraRules Additional rules to be covered with this ingress record
+  # ingress.extraRules -- Additional rules to be covered with this ingress record
+
   ## ref: https://kubernetes.io/docs/concepts/services-networking/ingress/#ingress-rules
   ## e.g:
   ## extraRules:
@@ -383,9 +475,12 @@ ingress:
 ##
 ## Pod disruption budget configuration
 ## ref: https://kubernetes.io/docs/concepts/workloads/pods/disruptions/
-## @param pdb.create If true, create a pod disruption budget for pods.
-## @param pdb.minAvailable Minimum number / percentage of pods that should remain scheduled
-## @param pdb.maxUnavailable Maximum number / percentage of pods that may be made unavailable
+# pdb.create -- If true, create a pod disruption budget for pods.
+
+# pdb.minAvailable -- Minimum number / percentage of pods that should remain scheduled
+
+# pdb.maxUnavailable -- Maximum number / percentage of pods that may be made unavailable
+
 ##
 pdb:
   create: true
@@ -397,11 +492,13 @@ pdb:
 ## choice for the user. This also increases chances charts run on environments with little
 ## resources, such as Minikube. If you do want to specify resources, uncomment the following
 ## lines, adjust them as necessary, and remove the curly braces after 'resources:'.
-## @param resourcesPreset Set container resources according to one common preset (allowed values: none, nano, micro, small, medium, large, xlarge, 2xlarge). This is ignored if resources is set (resources is recommended for production).
+# resourcesPreset -- Set container resources according to one common preset (allowed values: none, nano, micro, small, medium, large, xlarge, 2xlarge). This is ignored if resources is set (resources is recommended for production).
+
 ## More information: https://github.com/bitnami/charts/blob/main/bitnami/common/templates/_resources.tpl#L15
 ##
 resourcesPreset: "small"
-## @param resources Set container requests and limits for different resources like CPU or memory (essential for production workloads)
+# resources -- Set container requests and limits for different resources like CPU or memory (essential for production workloads)
+
 ## Example:
 ## resources:
 ##   requests:
@@ -418,65 +515,76 @@ resources:
   requests:
     cpu: 200m
     memory: 512Mi
-## @param customStartupProbe Custom startup probe for the Web component
+# customStartupProbe -- Custom startup probe
+
 ##
 
-## @param customStartupProbe Custom startup probe for the Web component
+# customStartupProbe -- Custom startup probe
+
 ##
 customStartupProbe: {}
-## @param customLivenessProbe Custom liveness probe for the Web component
+# customLivenessProbe -- Custom liveness probe
+
 ##
 customLivenessProbe: {}
-## @param customReadinessProbe Custom readiness probe for the Web component
+# customReadinessProbe -- Custom readiness probe
+
 ##
 customReadinessProbe: {}
 ## Service parameters
 ##
 service:
-  ## @param service.type Kubernetes service type (`ClusterIP`, `NodePort`, or `LoadBalancer`)
+  # service.type -- Kubernetes service type (`ClusterIP`, `NodePort`, or `LoadBalancer`)
+
   ##
   type: ClusterIP
-  ## @param service.ports [array] m8flow-mcp-server-service service ports (evaluated as a template)
+  # service.ports -- m8flow-mcp-server-service service ports (evaluated as a template)
+
   ##
   ports:
     - name: http
       port: 8004
       targetPort: http
-      protocol: TCP 
+      protocol: TCP
 
       ## - name: system
       ##   port: 1764
       ##
-  ## @param service.loadBalancerIP loadBalancerIP if service type is `LoadBalancer`
+  # service.loadBalancerIP -- loadBalancerIP if service type is `LoadBalancer`
+
   ##
   loadBalancerIP: ""
-  ## @param service.loadBalancerSourceRanges Addresses that are allowed when service is LoadBalancer
+  # service.loadBalancerSourceRanges -- Addresses that are allowed when service is LoadBalancer
+
   ## https://kubernetes.io/docs/tasks/access-application-cluster/configure-cloud-provider-firewall/#restrict-access-for-loadbalancer-service
   ## e.g:
   ## loadBalancerSourceRanges:
   ## - 10.10.10.0/24
   ##
   loadBalancerSourceRanges: []
-  ## @param service.externalTrafficPolicy External traffic policy, configure to Local to preserve client source IP when using an external loadBalancer
+  # service.externalTrafficPolicy -- External traffic policy, configure to Local to preserve client source IP when using an external loadBalancer
+
   ## ref https://kubernetes.io/docs/tasks/access-application-cluster/create-external-load-balancer/#preserving-the-client-source-ip
   ##
   externalTrafficPolicy: ""
-  ## @param service.clusterIP Static clusterIP or None for headless services
+  # service.clusterIP -- Static clusterIP or None for headless services
+
   ## ref: https://kubernetes.io/docs/concepts/services-networking/service/#choosing-your-own-ip-address
   ## e.g:
   ## clusterIP: None
   ##
   clusterIP: ""
-  ## @param service.annotations Annotations for m8flow-mcp-server-service service
+  # service.annotations -- Annotations for m8flow-mcp-server-service service
+
   ##
   annotations: {}
-  ## @param service.sessionAffinity Session Affinity for Kubernetes service, can be "None" or "ClientIP"
-  ## If "ClientIP", consecutive client requests will be directed to the same Pod
+  # service.sessionAffinity -- Session Affinity for Kubernetes service, can be "None" or "ClientIP" If "ClientIP", consecutive client requests will be directed to the same Pod
+
   ## ref: https://kubernetes.io/docs/concepts/services-networking/service/#virtual-ips-and-service-proxies
   ##
   sessionAffinity: None
-  ## @param service.sessionAffinityConfig Additional settings for the sessionAffinity
-  ## sessionAffinityConfig:
+  # service.sessionAffinityConfig -- Additional settings for the sessionAffinity sessionAffinityConfig:
+
   ##   clientIP:
   ##     timeoutSeconds: 300
   ##
@@ -484,24 +592,28 @@ service:
   ## Headless service properties
   ##
   headless:
-    ## @param service.headless.annotations Annotations for the headless service.
+    # service.headless.annotations -- Annotations for the headless service.
+
     ##
     annotations: {}
 
-configuration: []
-
-maxSizePayload: 50M
-
 containerPorts:
+  # containerPorts.http -- Container HTTP port
+
   http: 8000
 
 ## m8flow-mcp-server-service Autoscaling configuration
 ## ref: https://kubernetes.io/docs/tasks/run-application/horizontal-pod-autoscale/
-## @param autoscaling.enabled Enable autoscaling for m8flow-mcp-server-service
-## @param autoscaling.minReplicas Minimum number of m8flow-mcp-server-service replicas
-## @param autoscaling.maxReplicas Maximum number of m8flow-mcp-server-service replicas
-## @param autoscaling.targetCPU Target CPU utilization percentage
-## @param autoscaling.targetMemory Target Memory utilization percentage
+# autoscaling.enabled -- Enable autoscaling for m8flow-mcp-server-service
+
+# autoscaling.minReplicas -- Minimum number of m8flow-mcp-server-service replicas
+
+# autoscaling.maxReplicas -- Maximum number of m8flow-mcp-server-service replicas
+
+# autoscaling.targetCPU -- Target CPU utilization percentage
+
+# autoscaling.targetMemory -- Target Memory utilization percentage
+
 ##
 autoscaling:
   enabled: false
@@ -514,11 +626,12 @@ autoscaling:
   ##
   behavior:
     ## HPA behavior when scaling up
-    ## @param autoscaling.behavior.scaleUp.stabilizationWindowSeconds The number of seconds for which past recommendations should be considered while scaling up
-    ## @param autoscaling.behavior.scaleUp.selectPolicy The priority of policies that the autoscaler will apply when scaling up
-    ## @param autoscaling.behavior.scaleUp.policies [array] HPA scaling policies when scaling up
-    ## e.g:
-    ## Policy to scale 20% of the pod in 60s
+    # autoscaling.behavior.scaleUp.stabilizationWindowSeconds -- The number of seconds for which past recommendations should be considered while scaling up
+
+    # autoscaling.behavior.scaleUp.selectPolicy -- The priority of policies that the autoscaler will apply when scaling up
+
+    # autoscaling.behavior.scaleUp.policies -- HPA scaling policies when scaling up e.g: Policy to scale 20% of the pod in 60s
+
     ## - type: Percent
     ##   value: 20
     ##   periodSeconds: 60
@@ -528,11 +641,12 @@ autoscaling:
       selectPolicy: Max
       policies: []
     ## HPA behavior when scaling down
-    ## @param autoscaling.behavior.scaleDown.stabilizationWindowSeconds The number of seconds for which past recommendations should be considered while scaling down
-    ## @param autoscaling.behavior.scaleDown.selectPolicy The priority of policies that the autoscaler will apply when scaling down
-    ## @param autoscaling.behavior.scaleDown.policies [array] HPA scaling policies when scaling down
-    ## e.g:
-    ## Policy to scale one pod in 300s
+    # autoscaling.behavior.scaleDown.stabilizationWindowSeconds -- The number of seconds for which past recommendations should be considered while scaling down
+
+    # autoscaling.behavior.scaleDown.selectPolicy -- The priority of policies that the autoscaler will apply when scaling down
+
+    # autoscaling.behavior.scaleDown.policies -- HPA scaling policies when scaling down e.g: Policy to scale one pod in 300s
+
     ## - type: Pods
     ##   value: 1
     ##   periodSeconds: 300
@@ -549,88 +663,107 @@ autoscaling:
 ##
 
 persistence:
-  ## @param persistence.enabled Enable persistence on Redis&reg;
-  ## If enabled, nodes are using Persistent Volume Claims
-  ## If disabled, an emptyDir volume is used. This is not recommended.
+  # persistence.enabled -- Enable persistence on Redis&reg; If enabled, nodes are using Persistent Volume Claims If disabled, an emptyDir volume is used. This is not recommended.
+
   ## ref: https://github.com/bitnami/charts/tree/main/bitnami/redis-cluster#persistence
   ##
   enabled: true
   # Existing PVC (optional)
+  # persistence.existingClaim -- Name of an existing PersistentVolumeClaim to mount
+
   existingClaim: ""
-  ## @param persistence.subPath The subdirectory of the volume to mount to, useful in dev environments and one PV for multiple services
+  # persistence.subPath -- The subdirectory of the volume to mount to, useful in dev environments and one PV for multiple services
+
   ##
   subPath: ""
-  ## @param persistence.storageClass Storage class of backing PVC
-  ## If defined, storageClassName: <storageClass>
-  ## If set to "-", storageClassName: "", which disables dynamic provisioning
-  ## If undefined (the default) or set to null, no storageClassName spec is
+  # persistence.storageClass -- Storage class of backing PVC If defined, storageClassName: <storageClass> If set to "-", storageClassName: "", which disables dynamic provisioning If undefined (the default) or set to null, no storageClassName spec is
+
   ##   set, choosing the default provisioner.  (gp2 on AWS, standard on
   ##   GKE, AWS & OpenStack)
   ##
   storageClass: ""
-  ## @param persistence.annotations Persistent Volume Claim annotations
+  # persistence.annotations -- Persistent Volume Claim annotations
+
   ##
   annotations: {}
-  ## @param persistence.labels Persistent Volume Claim labels
+  # persistence.labels -- Persistent Volume Claim labels
+
   ##
   labels: {}
-  ## @param persistence.accessModes Persistent Volume Access Modes
+  # persistence.accessModes -- Persistent Volume Access Modes
+
   ##
   accessModes:
     - ReadWriteOnce
-  ## @param persistence.size Size of data volume
+  # persistence.size -- Size of data volume
+
   ##
   size: 2Gi
-  ## @param persistence.matchLabels Persistent Volume selectors
-  ## https://kubernetes.io/docs/concepts/storage/persistent-volumes/#selector
-  ##
-selector: {}
-## @param persistence.matchExpressions matchExpressions Persistent Volume selectors
-
 ## m8flow-mcp-server-service application configuration
 ## Ref: m8flow-mcp/sample.env in the app source repo
 ##
 mcp:
-  ## @param mcp.serverType stdio (Claude Desktop, local single-user) or remote (HTTP, multi-user - what a k8s deployment needs)
+  # mcp.serverType -- stdio (Claude Desktop, local single-user) or remote (HTTP, multi-user - what a k8s deployment needs)
+
   ##
   serverType: remote
+  # mcp.host -- Address the MCP server listens on
+
   host: "0.0.0.0"
+  # mcp.logLevel -- Log level
+
   logLevel: INFO
+  # mcp.logFormat -- Log format
+
   logFormat: json
 
-  ## @param mcp.m8flowApiUrl Base URL of the m8flow backend API this server calls
+  # mcp.m8flowApiUrl -- Base URL of the m8flow backend API this server calls
+
   ##
   m8flowApiUrl: "http://m8flow-backend:8000"
+  # mcp.m8flowApiTimeout -- Timeout for calls to the m8flow API, in seconds
+
   m8flowApiTimeout: "30"
 
   keycloak:
+    # mcp.keycloak.url -- Keycloak base URL
+
     url: "http://m8flow-iam:6842"
+    # mcp.keycloak.realm -- Keycloak realm
+
     realm: "m8flow"
-    ## @param mcp.keycloak.clientId Keycloak client used by the MCP server - reuses the
-    ## same "m8flow-backend" client backend/celery already use, not a separate client
+    # mcp.keycloak.clientId -- Keycloak client used by the MCP server - reuses the same "m8flow-backend" client backend/celery already use, not a separate client
+
     ##
     clientId: "m8flow-backend"
-    ## @param mcp.keycloak.clientSecret Required for browser (OIDC) login - same secret
-    ## as backend.openIdClientSecretKey elsewhere in this repo (same Keycloak client)
+    # mcp.keycloak.clientSecret -- Required for browser (OIDC) login - same secret as backend.openIdClientSecretKey elsewhere in this repo (same Keycloak client)
+
     ##
     clientSecret: ""
 
-  ## @param mcp.oidc.baseUrl / issuerUrl Public URL this MCP server is reached at -
-  ## required only for browser-based OIDC login (remote mode). Leave empty to use
-  ## bearer-token auth instead. Use the bare host (https://<host>) for both, not
-  ## <host>/mcp or the Keycloak realm URL: the MCP is its own OAuth server and
-  ## serves /authorize, /token and /register at the host root, and it builds the
-  ## advertised endpoints from baseUrl. With /mcp they would all 404.
+  # mcp.oidc.baseUrl -- / issuerUrl Public URL this MCP server is reached at - required only for browser-based OIDC login (remote mode). Leave empty to use bearer-token auth instead. Use the bare host (https://<host>) for both, not <host>/mcp or the Keycloak realm URL: the MCP is its own OAuth server and serves /authorize, /token and /register at the host root, and it builds the advertised endpoints from baseUrl. With /mcp they would all 404.
+
   ##
   oidc:
     baseUrl: ""
+    # mcp.oidc.issuerUrl -- OIDC issuer URL. Empty derives it from the Keycloak URL and realm
+
     issuerUrl: ""
+    # mcp.oidc.redirectPath -- Path of the OIDC redirect (callback) endpoint
+
     redirectPath: "/oauth/callback"
+    # mcp.oidc.requireConsent -- Ask the user to consent before the client gets a token
+
     requireConsent: "false"
 
+  # mcp.requiredScopes -- OAuth scopes a token must carry
+
   requiredScopes: "openid,profile,email"
+  # mcp.verifyIdToken -- Verify the ID token signature and claims
+
   verifyIdToken: "true"
 
-  ## @param mcp.bearerToken Static bearer token auth (alternative to browser OIDC login)
+  # mcp.bearerToken -- Static bearer token auth (alternative to browser OIDC login)
+
   ##
   bearerToken: ""

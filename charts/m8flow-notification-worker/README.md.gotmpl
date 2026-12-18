@@ -1,0 +1,38 @@
+{{ template "m8flow.header" . }}
+
+Sends the notifications the m8flow backend publishes to NATS JetStream (`m8flow.notifications.>`). It runs `m8flow-nats-consumer/notification_worker.py` from the `m8flow-backend` image, inside the backend's Flask app, so it needs the backend's settings, Secret and volumes.
+
+{{ template "m8flow.deprecated" . }}
+
+{{ template "m8flow.install" . }}
+
+{{ template "m8flow.requirements" . }}
+
+## Required values
+
+The chart refuses to render until these are set:
+
+| Value | Why |
+|-------|-----|
+| `image.tag` | A released m8flow-backend tag (X.Y.Z-rc), the same as m8flow-backend's |
+| `existingSecret` | The same Secret as m8flow-backend's (created from AWS Secrets Manager) |
+
+## Prerequisites
+
+- `m8flow-backend` installed in the same namespace: this chart loads its ConfigMap first (`sharedConfigMap`).
+- The Secret named in `existingSecret`, the same one the backend uses.
+- The backend's process-models and templates PersistentVolumeClaims (`processModels.persistence.existingClaim`, `templates.persistence.existingClaim`), with the same `subPath` as the backend.
+- `image.tag` set to the tag `m8flow-backend` runs. The workers import the backend's code and share its database and migration chain, so deploy them together.
+- `m8flow-nats` running.
+
+## Configuration
+
+Environment variables come from three places. For a key set in more than one, the last wins:
+
+1. `sharedConfigMap` (default `m8flow-backend`): the backend's settings.
+2. This chart's `config`: settings specific to this workload.
+3. `existingSecret`: database, broker and other credentials.
+
+{{ template "m8flow.values" . }}
+
+{{ template "m8flow.footer" . }}

@@ -80,23 +80,9 @@ Return the m8flow-frontend configuration configmap
 {{- end -}}
 
 {{/*
-Return true if a configmap object should be created
-*/}}
-{{- define "m8flow-frontend.createConfigmap" -}}
-{{- if and .Values.configuration (not .Values.existingConfigmap) }}
-    {{- true -}}
-{{- end -}}
-{{- end -}}
-
-{{/*
     Return the proper m8flow-frontend image name
 */}}
 {{- define "m8flow-frontend.image" -}}
 {{ include "common.images.image" (dict "imageRoot" .Values.image "global" .Values.global) }}
 {{- end -}}
-{{/*
-Return the proper m8flow-frontend side car nginx image name
-*/}}
-{{- define "m8flow-frontend.nginx.image" -}}
-{{ include "common.images.image" (dict "imageRoot" .Values.ExtraContainer.image "global" .Values.global) }}
-{{- end -}}
+

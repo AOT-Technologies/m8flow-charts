@@ -1,0 +1,5 @@
+# Minimal values for CI (ct lint/install, helm template + kubeconform).
+# Placeholders only: never real hosts, tags or credentials.
+mcp:
+  keycloak:
+    clientSecret: ci-not-a-secret

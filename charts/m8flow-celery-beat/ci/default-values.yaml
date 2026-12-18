@@ -1,0 +1,5 @@
+# Minimal values for CI (ct lint/install, helm template + kubeconform).
+# Placeholders only: never real hosts, tags or credentials.
+image:
+  tag: 0.0.0-ci
+existingSecret: ci-app-secrets

@@ -67,12 +67,6 @@ Create the name of the service account to use
 {{- define "m8flow-nats.image" -}}
 {{ include "common.images.image" (dict "imageRoot" .Values.image "global" .Values.global) }}
 {{- end -}}
-{{/*
-Return the proper m8flow-nats side car nginx image name
-*/}}
-{{- define "m8flow-nats.nginx.image" -}}
-{{ include "common.images.image" (dict "imageRoot" .Values.ExtraContainer.image "global" .Values.global) }}
-{{- end -}}
 
 {{/*
 Return the proper Docker Image Registry Secret Names

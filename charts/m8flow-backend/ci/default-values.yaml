@@ -1,0 +1,13 @@
+# Minimal values for CI (ct lint/install, helm template + kubeconform).
+# Placeholders only: never real hosts, tags or credentials.
+image:
+  tag: 0.0.0-ci
+existingSecret: ci-app-secrets
+keycloakMasterAdminInit:
+  image: docker.io/m8flow/m8flow-keycloak:0.0.0-ci
+processModels:
+  persistence:
+    existingClaim: ci-process-models
+templates:
+  persistence:
+    existingClaim: ci-templates

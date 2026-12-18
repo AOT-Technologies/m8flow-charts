@@ -1,4 +1,7 @@
 {{- if .Values.processModelsSync.enabled }}
+{{- if and .Values.processModelsSync.persistence.enabled (not .Values.processModelsSync.persistence.existingClaim) }}
+{{- fail "processModelsSync.persistence.enabled needs processModelsSync.persistence.existingClaim: a Job cannot create its own PersistentVolumeClaim. Set existingClaim, or persistence.enabled=false for an emptyDir." }}
+{{- end }}
 apiVersion: batch/v1
 kind: Job
 metadata:
@@ -113,30 +116,4 @@ spec:
       {{- if .Values.processModelsSync.extraVolumes }}
       {{- include "common.tplvalues.render" (dict "value" .Values.processModelsSync.extraVolumes "context" $) | nindent 8 }}
       {{- end }}
-  {{- if .Values.processModelsSync.persistence.enabled }}
-  volumeClaimTemplates:
-    {{- if and .Values.processModelsSync.persistence.enabled (not .Values.processModelsSync.persistence.existingClaim) }}  
-    - apiVersion: v1
-      kind: PersistentVolumeClaim
-      metadata:
-        name: minio-process-models
-        labels: {{- include "common.labels.matchLabels" ( dict "customLabels" .Values.commonLabels "context" $ ) | nindent 10 }}
-          app.kubernetes.io/component: m8flow-minio
-        {{- if .Values.processModelsSync.persistence.annotations }}
-        annotations: {{- toYaml .Values.processModelsSync.persistence.annotations | nindent 10 }}
-        {{- end }}
-      spec:
-        storageClassName: {{ .Values.processModelsSync.persistence.storageClass }}
-        accessModes:
-        {{- range .Values.processModelsSync.persistence.accessModes }}
-          - {{ . | quote }}
-        {{- end }}
-        resources:
-          requests:
-            storage: {{ .Values.processModelsSync.persistence.size | quote }}
-        {{- if .Values.processModelsSync.persistence.selector }}
-        selector: {{- include "common.tplvalues.render" ( dict "value" .Values.processModelsSync.persistence.selector "context" $) | nindent 10 }}
-        {{- end }}
-  {{- end }}
-  {{- end }}      
 {{- end }}

@@ -80,24 +80,10 @@ Return the m8flow-designer configuration configmap
 {{- end -}}
 
 {{/*
-Return true if a configmap object should be created
-*/}}
-{{- define "m8flow-designer.createConfigmap" -}}
-{{- if and .Values.configuration (not .Values.existingConfigmap) }}
-    {{- true -}}
-{{- end -}}
-{{- end -}}
-
-{{/*
     Return the proper m8flow-designer image name
 */}}
 {{- define "m8flow-designer.image" -}}
 {{- $_ := required "image.tag is required: a released m8flow-designer tag (X.Y.Z-rc)" .Values.image.tag -}}
 {{ include "common.images.image" (dict "imageRoot" .Values.image "global" .Values.global) }}
 {{- end -}}
-{{/*
-Return the proper m8flow-designer side car nginx image name
-*/}}
-{{- define "m8flow-designer.nginx.image" -}}
-{{ include "common.images.image" (dict "imageRoot" .Values.ExtraContainer.image "global" .Values.global) }}
-{{- end -}}
+

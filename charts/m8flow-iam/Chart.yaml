@@ -1,9 +1,37 @@
 apiVersion: v2
 name: m8flow-iam
-version: 1.1.2
-appVersion: "v1.0.0"
 description: Identity and Access Management (IAM) service based on Keycloak 26, providing Single Sign-On (SSO), realm authentication, multi-tenancy organization support, and RBAC authorization for m8flow.
+type: application
+version: 1.1.3
+appVersion: 2.0.0
+kubeVersion: '>=1.25.0-0'
+home: https://github.com/AOT-Technologies/m8flow
+icon: https://raw.githubusercontent.com/AOT-Technologies/m8flow/main/docs/images/m8flow-logo.png
+sources:
+  - https://github.com/AOT-Technologies/m8flow-charts
+  - https://github.com/AOT-Technologies/m8flow
+keywords:
+  - m8flow
+  - keycloak
+  - iam
+  - sso
+maintainers:
+  - name: AOT Technologies DevOps
+    url: https://github.com/AOT-Technologies/m8flow-charts
 dependencies:
-- name: common
-  repository: oci://registry-1.docker.io/m8flow
-  version: 1.0.0
+  - name: common
+    repository: file://../common
+    version: 1.0.1
+annotations:
+  org.opencontainers.image.source: https://github.com/AOT-Technologies/m8flow-charts
+  org.opencontainers.image.licenses: Apache-2.0
+  artifacthub.io/license: Apache-2.0
+  artifacthub.io/changes: |
+    - kind: changed
+      description: "The common library chart is bundled from this repository (file://../common) instead of oci://registry-1.docker.io/m8flow."
+    - kind: added
+      description: "Chart metadata: home, sources, maintainers, kubeVersion and OCI annotations."
+    - kind: added
+      description: "README generated with helm-docs: install from oci://ghcr.io/aot-technologies/charts, required values, and a description for every value."
+    - kind: removed
+      description: "Values no template read, so setting them had no effect: configuration, existingConfigmap."

@@ -62,27 +62,12 @@ Create the name of the service account to use
 {{- end }}
 
 {{/*
-Return true if a configmap object should be created
-*/}}
-{{- define "m8flow-postgresql.createConfigmap" -}}
-{{- if .Values.postgres.initdbScripts }}
-    {{- true -}}
-{{- end -}}
-{{- end -}}
-
-{{/*
     Return the proper m8flow-postgresql image name
 */}}
 {{- define "m8flow-postgresql.image" -}}
 {{ include "common.images.image" (dict "imageRoot" .Values.image "global" .Values.global) }}
 {{- end -}}
 
-{{/*
-Return the proper m8flow-postgresql side car nginx image name
-*/}}
-{{- define "m8flow-postgresql.nginx.image" -}}
-{{ include "common.images.image" (dict "imageRoot" .Values.ExtraContainer.image "global" .Values.global) }}
-{{- end -}}
 {{/*
 Return the proper Docker Image Registry Secret Names
 */}}
