@@ -1,13 +1,47 @@
 apiVersion: v2
 name: m8flow-minio
 description: S3-compatible object storage service for storing process models, form templates, and file attachments in the m8flow platform.
-icon: "https://raw.githubusercontent.com/AOT-Technologies/m8flow/refs/heads/main/docs/images/m8flow_logo.png"
-version: 1.0.1
 type: application
-appVersion: "v1.0.0"
+version: 1.1.0
+appVersion: RELEASE.2025-01-20T14-49-07Z
+kubeVersion: '>=1.25.0-0'
+home: https://github.com/AOT-Technologies/m8flow
+icon: https://raw.githubusercontent.com/AOT-Technologies/m8flow/main/docs/images/m8flow-logo.png
+sources:
+  - https://github.com/AOT-Technologies/m8flow-charts
+  - https://github.com/AOT-Technologies/m8flow
+keywords:
+  - m8flow
+  - minio
+  - s3
+  - object-storage
+maintainers:
+  - name: AOT Technologies DevOps
+    url: https://github.com/AOT-Technologies/m8flow-charts
 dependencies:
-- name: common
-  repository: oci://registry-1.docker.io/m8flow
-  tags:
-  - m8flow-common
-  version: 1.0.0
+  - name: common
+    repository: file://../common
+    tags:
+      - m8flow-common
+    version: 1.0.1
+annotations:
+  org.opencontainers.image.source: https://github.com/AOT-Technologies/m8flow-charts
+  org.opencontainers.image.licenses: Apache-2.0
+  artifacthub.io/license: Apache-2.0
+  artifacthub.io/changes: |
+    - kind: changed
+      description: "The common library chart is bundled from this repository (file://../common) instead of oci://registry-1.docker.io/m8flow."
+    - kind: added
+      description: "Chart metadata: home, sources, maintainers, kubeVersion and OCI annotations."
+    - kind: changed
+      description: "The five sync jobs (templateSync, processModelsSync, fetchUpstream, slackAttachments, smtpAttachments) default to enabled: false, matching every environment."
+    - kind: fixed
+      description: "Sync jobs rendered an invalid volumeClaimTemplates field on a Job. Persistence without existingClaim now fails with a clear message instead of producing a Job with no volume."
+    - kind: fixed
+      description: "slackAttachments and smtpAttachments host-attachments volume used the main persistence.existingClaim instead of hostAttachments.persistence.existingClaim."
+    - kind: added
+      description: "README generated with helm-docs: install from oci://ghcr.io/aot-technologies/charts, required values, and a description for every value."
+    - kind: removed
+      description: "Values no template read, so setting them had no effect: maxSizePayload, configuration, ExtraContainer."
+    - kind: fixed
+      description: "values.yaml defined command and args in the Job blocks twice; the ignored first copy is removed. Effective defaults are unchanged."

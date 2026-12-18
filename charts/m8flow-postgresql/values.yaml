@@ -1,9 +1,19 @@
+# replicaCount -- Number of pod replicas
+
 replicaCount: 1
 image:
+  # image.registry -- Image registry
+
   registry: docker.io
+  # image.repository -- Image repository
+
   repository: postgres
+  # image.pullPolicy -- Image pull policy
+
   pullPolicy: Always
   # Overrides the image tag whose default is the chart appVersion.
+  # image.tag -- Image tag. Pin a released version; never `latest`
+
   tag: "17"
   ## Optionally specify an array of imagePullSecrets (secrets must be manually created in the namespace)
   ## ref: https://kubernetes.io/docs/tasks/configure-pod-container/pull-image-private-registry/
@@ -11,98 +21,135 @@ image:
   ## pullSecrets:
   ##   - myRegistryKeySecretName
   ##
+  # image.pullSecrets -- Names of Secrets used to pull the image from a private registry
+
   pullSecrets: []
 
 ## User Authentication
 auth:
+  # auth.username -- Database user to create
+
   username: "postgres"
+  # auth.password -- Password of that user. Use `auth.existingSecret` instead for anything you keep
+
   password: "changeme_postgres_password"
+  # auth.database -- Database to create
+
   database: "m8flow"
   existingSecret: ""
 
-## @param nameOverride String to partially override common.names.fullname
+# nameOverride -- String to partially override common.names.fullname
+
 ##
 nameOverride: ""
-## @param fullnameOverride String to fully override common.names.fullname
+# fullnameOverride -- String to fully override common.names.fullname
+
 ##
 fullnameOverride: ""
-## @param commonLabels Labels to add to all deployed objects
+# commonLabels -- Labels to add to all deployed objects
+
 ##
 commonLabels: {}
-## @param commonAnnotations Annotations to add to all deployed objects
+# commonAnnotations -- Annotations to add to all deployed objects
+
 ##
 commonAnnotations: {}
 
-## @param tolerations Tolerations for pod assignment
+# tolerations -- Tolerations for pod assignment
+
 ## ref: https://kubernetes.io/docs/concepts/configuration/taint-and-toleration/
 ##
 tolerations: []
-## @param nodeSelector Node labels for pod assignment
+# nodeSelector -- Node labels for pod assignment
+
 ## ref: https://kubernetes.io/docs/concepts/scheduling-eviction/assign-pod-node/
 ##
 nodeSelector: {}
-## @param affinity Affinity for pod assignment
+# affinity -- Affinity for pod assignment
+
 ## Ref: https://kubernetes.io/docs/concepts/configuration/assign-pod-node/#affinity-and-anti-affinity
 ## Note: podAffinityPreset, podAntiAffinityPreset, and nodeAffinityPreset will be ignored when it's set
 ##
 affinity: {}
-## @param priorityClassName Pod priority
+# priorityClassName -- Pod priority
+
 ## ref: https://kubernetes.io/docs/concepts/configuration/pod-priority-preemption/
 ##
 priorityClassName: ""
-## @param schedulerName Name of the k8s scheduler (other than default)
+# schedulerName -- Name of the k8s scheduler (other than default)
+
 ## ref: https://kubernetes.io/docs/tasks/administer-cluster/configure-multiple-schedulers/
 ##
 schedulerName: ""
-## @param terminationGracePeriodSeconds In seconds, time the given to the m8flow-postgresql pod needs to terminate gracefully
+# terminationGracePeriodSeconds -- In seconds, time the given to the m8flow-postgresql pod needs to terminate gracefully
+
 ## ref: https://kubernetes.io/docs/concepts/workloads/pods/pod/#termination-of-pods
 ##
 terminationGracePeriodSeconds: ""
-## @param topologySpreadConstraints Topology Spread Constraints for pod assignment
+# topologySpreadConstraints -- Topology Spread Constraints for pod assignment
+
 ## https://kubernetes.io/docs/concepts/workloads/pods/pod-topology-spread-constraints/
 ## The value is evaluated as a template
 ##
 topologySpreadConstraints: []
 
 diagnosticMode:
-  ## @param diagnosticMode.enabled Enable diagnostic mode (all probes will be disabled and the command will be overridden)
+  # diagnosticMode.enabled -- Enable diagnostic mode (all probes will be disabled and the command will be overridden)
+
   ##
   enabled: false
-  ## @param diagnosticMode.command Command to override all containers in the deployment
+  # diagnosticMode.command -- Command to override all containers in the deployment
+
   ##
   command:
     - sleep
-  ## @param diagnosticMode.args Args to override all containers in the deployment
+  # diagnosticMode.args -- Args to override all containers in the deployment
+
   ##
   args:
     - infinity
+
+# hostAliases -- Extra /etc/hosts entries for the pods
 
 hostAliases: []
 
 serviceAccount:
   # Specifies whether a service account should be created
+  # serviceAccount.create -- Create a ServiceAccount for the pods
+
   create: true
   # Annotations to add to the service account
+  # serviceAccount.annotations -- Annotations for the ServiceAccount (for example an IAM role for IRSA)
+
   annotations: {}
   # The name of the service account to use.
   # If not set and create is true, a name is generated using the fullname template
+  # serviceAccount.name -- ServiceAccount name. Generated from the release name when empty and `create` is true
+
   name: ""
-  ## @param automountServiceAccountToken Mount Service Account token in pod
+  # automountServiceAccountToken -- Mount Service Account token in pod
+
   ##
+  # serviceAccount.automountServiceAccountToken -- Mount the ServiceAccount token in the pods
+
   automountServiceAccountToken: false
-## @param podAnnotations Pod annotations
+# podAnnotations -- Pod annotations
+
 ## Ref: https://kubernetes.io/docs/concepts/overview/working-with-objects/annotations/
 ##
 podAnnotations: {}
-## @param podLabels Extra labels for m8flow-postgresql pods
+# podLabels -- Extra labels for m8flow-postgresql pods
+
 ## ref: https://kubernetes.io/docs/concepts/overview/working-with-objects/labels/
 ##
 podLabels: {}
-## @param podAffinityPreset Pod affinity preset. Ignored if `affinity` is set. Allowed values: `soft` or `hard`
+# podAffinityPreset -- Pod affinity preset. Ignored if `affinity` is set. Allowed values: `soft` or `hard`
+
 ## ref: https://kubernetes.io/docs/concepts/scheduling-eviction/assign-pod-node/#inter-pod-affinity-and-anti-affinity
 ##
 podAffinityPreset: ""
-## @param podAntiAffinityPreset Pod anti-affinity preset. Ignored if `affinity` is set. Allowed values: `soft` or `hard`
+# podAntiAffinityPreset -- Pod anti-affinity preset. Ignored if `affinity` is set. Allowed values: `soft` or `hard`
+
 ## Ref: https://kubernetes.io/docs/concepts/scheduling-eviction/assign-pod-node/#inter-pod-affinity-and-anti-affinity
 ##
 podAntiAffinityPreset: soft
@@ -110,15 +157,18 @@ podAntiAffinityPreset: soft
 ## Ref: https://kubernetes.io/docs/concepts/scheduling-eviction/assign-pod-node/#node-affinity
 ##
 nodeAffinityPreset:
-  ## @param nodeAffinityPreset.type Node affinity preset type. Ignored if `affinity` is set. Allowed values: `soft` or `hard`
+  # nodeAffinityPreset.type -- Node affinity preset type. Ignored if `affinity` is set. Allowed values: `soft` or `hard`
+
   ##
   type: ""
-  ## @param nodeAffinityPreset.key Node label key to match. Ignored if `affinity` is set.
+  # nodeAffinityPreset.key -- Node label key to match. Ignored if `affinity` is set.
+
   ## E.g.
   ## key: "kubernetes.io/e2e-az-name"
   ##
   key: ""
-  ## @param nodeAffinityPreset.values Node label values to match. Ignored if `affinity` is set.
+  # nodeAffinityPreset.values -- Node label values to match. Ignored if `affinity` is set.
+
   ## E.g.
   ## values:
   ##   - e2e-az1
@@ -126,25 +176,50 @@ nodeAffinityPreset:
   ##
   values: []
 livenessProbe:
+  # livenessProbe.enabled -- Enable the probe
+
   enabled: true
+  # livenessProbe.failureThreshold -- Consecutive failures before the probe is considered failed
+
   failureThreshold: 5
+  # livenessProbe.initialDelaySeconds -- Seconds after the container starts before the first probe
+
   initialDelaySeconds: 30
+  # livenessProbe.periodSeconds -- Seconds between probes
+
   periodSeconds: 10
+  # livenessProbe.successThreshold -- Consecutive successes before the probe is considered passed
+
   successThreshold: 1
+  # livenessProbe.timeoutSeconds -- Seconds before a probe times out
+
   timeoutSeconds: 5
 readinessProbe:
+  # readinessProbe.enabled -- Enable the probe
+
   enabled: true
+  # readinessProbe.initialDelaySeconds -- Seconds after the container starts before the first probe
+
   initialDelaySeconds: 15
+  # readinessProbe.periodSeconds -- Seconds between probes
+
   periodSeconds: 10
+  # readinessProbe.timeoutSeconds -- Seconds before a probe times out
+
   timeoutSeconds: 5
 ## K8s Security Context for m8flow-postgresql pods
 ## Configure Pods Security Context
 ## ref: https://kubernetes.io/docs/tasks/configure-pod-container/security-context/#set-the-security-context-for-a-pod
-## @param podSecurityContext.enabled Enabled m8flow-postgresql pods' Security Context
-## @param podSecurityContext.fsGroupChangePolicy Set filesystem group change policy
-## @param podSecurityContext.sysctls Set kernel settings using the sysctl interface
-## @param podSecurityContext.supplementalGroups Set filesystem extra groups
-## @param podSecurityContext.fsGroup Set m8flow-postgresql pod's Security Context fsGroup
+# podSecurityContext.enabled -- Enabled m8flow-postgresql pods' Security Context
+
+# podSecurityContext.fsGroupChangePolicy -- Set filesystem group change policy
+
+# podSecurityContext.sysctls -- Set kernel settings using the sysctl interface
+
+# podSecurityContext.supplementalGroups -- Set filesystem extra groups
+
+# podSecurityContext.fsGroup -- Set m8flow-postgresql pod's Security Context fsGroup
+
 ##
 podSecurityContext:
   enabled: false
@@ -154,16 +229,26 @@ podSecurityContext:
   fsGroup: 1001
 ## Configure Container Security Context
 ## ref: https://kubernetes.io/docs/tasks/configure-pod-container/security-context/#set-the-security-context-for-a-pod
-## @param containerSecurityContext.enabled Enabled containers' Security Context
-## @param containerSecurityContext.seLinuxOptions [object,nullable] Set SELinux options in container
-## @param containerSecurityContext.runAsUser Set containers' Security Context runAsUser
-## @param containerSecurityContext.runAsGroup Set containers' Security Context runAsGroup
-## @param containerSecurityContext.runAsNonRoot Set container's Security Context runAsNonRoot
-## @param containerSecurityContext.privileged Set container's Security Context privileged
-## @param containerSecurityContext.readOnlyRootFilesystem Set container's Security Context readOnlyRootFilesystem
-## @param containerSecurityContext.allowPrivilegeEscalation Set container's Security Context allowPrivilegeEscalation
-## @param containerSecurityContext.capabilities.drop List of capabilities to be dropped
-## @param containerSecurityContext.seccompProfile.type Set container's Security Context seccomp profile
+# containerSecurityContext.enabled -- Enabled containers' Security Context
+
+# containerSecurityContext.seLinuxOptions -- Set SELinux options in container
+
+# containerSecurityContext.runAsUser -- Set containers' Security Context runAsUser
+
+# containerSecurityContext.runAsGroup -- Set containers' Security Context runAsGroup
+
+# containerSecurityContext.runAsNonRoot -- Set container's Security Context runAsNonRoot
+
+# containerSecurityContext.privileged -- Set container's Security Context privileged
+
+# containerSecurityContext.readOnlyRootFilesystem -- Set container's Security Context readOnlyRootFilesystem
+
+# containerSecurityContext.allowPrivilegeEscalation -- Set container's Security Context allowPrivilegeEscalation
+
+# containerSecurityContext.capabilities.drop -- List of capabilities to be dropped
+
+# containerSecurityContext.seccompProfile.type -- Set container's Security Context seccomp profile
+
 ##
 containerSecurityContext:
   enabled: false
@@ -178,47 +263,57 @@ containerSecurityContext:
     drop: ["ALL"]
   seccompProfile:
     type: "RuntimeDefault"
-## @param command Override default container command (useful when using custom images)
+# command -- Override default container command (useful when using custom images)
+
 ##
 command: []
-## @param args Override default container args (useful when using custom images)
+# args -- Override default container args (useful when using custom images)
+
 ##
 args: []
-## @param lifecycleHooks for the m8flow-postgresql container(s) to automate configuration before or after startup
+# lifecycleHooks -- for the m8flow-postgresql container(s) to automate configuration before or after startup
+
 ##
 lifecycleHooks: {}
 automountServiceAccountToken: true
-## @param extraEnvVars Extra environment variables to be set on formsflow api container
+# extraEnvVars -- Extra environment variables to be set on formsflow api container
+
 ## Example:
 ## extraEnvVars:
 ##   - name: FOO
 ##     value: "bar"
 ##
 extraEnvVars: []
-## @param extraEnvVarsCM Name of existing ConfigMap containing extra env vars
+# extraEnvVarsCM -- Name of existing ConfigMap containing extra env vars
+
 ##
 extraEnvVarsCM: ""
-## @param extraVolumes Array to add extra volumes (evaluated as a template)
-## extraVolumes:
+# extraVolumes -- Array to add extra volumes (evaluated as a template) extraVolumes:
+
 ##   - name: myvolume
 ##     configMap:
 ##       name: myconfigmap
 ##
 extraVolumes: {}
-## @param extraVolumeMounts Array to add extra mounts (normally used with extraVolumes, evaluated as a template)
-## extraVolumeMounts:
+# extraVolumeMounts -- Array to add extra mounts (normally used with extraVolumes, evaluated as a template) extraVolumeMounts:
+
 ##   - mountPath: /opt/bitnami/desired-path
 ##     name: myvolume
 ##     readOnly: true
 ##
 extraVolumeMounts: {}
 ## sidecars configuration
+# sidecars -- Extra sidecar containers for the pods
+
 sidecars: {}
-ExtraContainer: {}
-## @param auth.existingSecret Existing secret containing password,username,dbname and 
+# auth.existingSecret -- Existing secret containing password,username,dbname and
+
   ##
+# existingSecret -- Name of an existing Secret loaded into the container environment (envFrom)
+
 existingSecret: ""
-## @param updateStrategy.type Set up update strategy for m8flow-postgresql installation.
+# updateStrategy.type -- Set up update strategy for m8flow-postgresql installation.
+
 ## Set to Recreate if you use persistent volume that cannot be mounted by more than one pods to make sure the pods is destroyed first.
 ## ref: https://kubernetes.io/docs/concepts/workloads/controllers/deployment/#strategy
 ## Example:
@@ -229,17 +324,19 @@ existingSecret: ""
 ##    maxUnavailable: 25%
 ##
 
+## StatefulSet update strategy (RollingUpdate or OnDelete). StatefulSets do not
+## support maxSurge; rollingUpdate only takes partition / maxUnavailable.
 updateStrategy:
   type: RollingUpdate
-  rollingUpdate:
-    maxSurge: 25%
-    maxUnavailable: 25%
 
 ## Pod disruption budget configuration
 ## ref: https://kubernetes.io/docs/concepts/workloads/pods/disruptions/
-## @param pdb.create If true, create a pod disruption budget for pods.
-## @param pdb.minAvailable Minimum number / percentage of pods that should remain scheduled
-## @param pdb.maxUnavailable Maximum number / percentage of pods that may be made unavailable
+# pdb.create -- If true, create a pod disruption budget for pods.
+
+# pdb.minAvailable -- Minimum number / percentage of pods that should remain scheduled
+
+# pdb.maxUnavailable -- Maximum number / percentage of pods that may be made unavailable
+
 ##
 pdb:
   create: true
@@ -251,11 +348,13 @@ pdb:
 ## choice for the user. This also increases chances charts run on environments with little
 ## resources, such as Minikube. If you do want to specify resources, uncomment the following
 ## lines, adjust them as necessary, and remove the curly braces after 'resources:'.
-## @param resourcesPreset Set container resources according to one common preset (allowed values: none, nano, micro, small, medium, large, xlarge, 2xlarge). This is ignored if resources is set (resources is recommended for production).
+# resourcesPreset -- Set container resources according to one common preset (allowed values: none, nano, micro, small, medium, large, xlarge, 2xlarge). This is ignored if resources is set (resources is recommended for production).
+
 ## More information: https://github.com/bitnami/charts/blob/main/bitnami/common/templates/_resources.tpl#L15
 ##
 resourcesPreset: "small"
-## @param resources Set container requests and limits for different resources like CPU or memory (essential for production workloads)
+# resources -- Set container requests and limits for different resources like CPU or memory (essential for production workloads)
+
 ## Example:
 ## resources:
 ##   requests:
@@ -272,58 +371,68 @@ resources:
   requests:
     cpu: 250m
     memory: 512Mi
-## @param customStartupProbe Custom startup probe
+# customStartupProbe -- Custom startup probe
+
 ##
 customStartupProbe: {}
-## @param customLivenessProbe Custom liveness probe
+# customLivenessProbe -- Custom liveness probe
+
 ##
 customLivenessProbe: {}
-## @param customReadinessProbe Custom readiness probe
+# customReadinessProbe -- Custom readiness probe
+
 ##
 customReadinessProbe: {}
 ## Service parameters
 ##
 service:
-  ## @param service.type Kubernetes service type (`ClusterIP`, `NodePort`, or `LoadBalancer`)
+  # service.type -- Kubernetes service type (`ClusterIP`, `NodePort`, or `LoadBalancer`)
+
   ##
   type: ClusterIP
-  ## @param service.ports [array] service ports (evaluated as a template)
+  # service.ports -- service ports (evaluated as a template)
+
   ##
   ports:
     - name: postgresql
       port: 5432
       targetPort: postgresql
       protocol: TCP
-  ## @param service.loadBalancerIP loadBalancerIP if service type is `LoadBalancer`
+  # service.loadBalancerIP -- loadBalancerIP if service type is `LoadBalancer`
+
   ##
   loadBalancerIP: ""
-  ## @param service.loadBalancerSourceRanges Addresses that are allowed when service is LoadBalancer
+  # service.loadBalancerSourceRanges -- Addresses that are allowed when service is LoadBalancer
+
   ## https://kubernetes.io/docs/tasks/access-application-cluster/configure-cloud-provider-firewall/#restrict-access-for-loadbalancer-service
   ## e.g:
   ## loadBalancerSourceRanges:
   ## - 10.10.10.0/24
   ##
   loadBalancerSourceRanges: []
-  ## @param service.externalTrafficPolicy External traffic policy, configure to Local to preserve client source IP when using an external loadBalancer
+  # service.externalTrafficPolicy -- External traffic policy, configure to Local to preserve client source IP when using an external loadBalancer
+
   ## ref https://kubernetes.io/docs/tasks/access-application-cluster/create-external-load-balancer/#preserving-the-client-source-ip
   ##
   externalTrafficPolicy: ""
-  ## @param service.clusterIP Static clusterIP or None for headless services
+  # service.clusterIP -- Static clusterIP or None for headless services
+
   ## ref: https://kubernetes.io/docs/concepts/services-networking/service/#choosing-your-own-ip-address
   ## e.g:
   ## clusterIP: None
   ##
   clusterIP: ""
-  ## @param service.annotations Annotations for service
+  # service.annotations -- Annotations for service
+
   ##
   annotations: {}
-  ## @param service.sessionAffinity Session Affinity for Kubernetes service, can be "None" or "ClientIP"
-  ## If "ClientIP", consecutive client requests will be directed to the same Pod
+  # service.sessionAffinity -- Session Affinity for Kubernetes service, can be "None" or "ClientIP" If "ClientIP", consecutive client requests will be directed to the same Pod
+
   ## ref: https://kubernetes.io/docs/concepts/services-networking/service/#virtual-ips-and-service-proxies
   ##
   sessionAffinity: None
-  ## @param service.sessionAffinityConfig Additional settings for the sessionAffinity
-  ## sessionAffinityConfig:
+  # service.sessionAffinityConfig -- Additional settings for the sessionAffinity sessionAffinityConfig:
+
   ##   clientIP:
   ##     timeoutSeconds: 300
   ##
@@ -331,39 +440,42 @@ service:
   ## Headless service properties
   ##
   headless:
-    ## @param service.headless.annotations Annotations for the headless service.
+    # service.headless.annotations -- Annotations for the headless service.
+
     ##
     annotations: {}
 
-configuration: []
-
-maxSizePayload: 50M
-
 ## Initdb configuration
 initdb:
-  ## @param primary.initdb.scripts Dictionary of initdb scripts
-  ## Specify dictionary of scripts to be run at first boot
-  ## e.g:
-  ## scripts:
+  # initdb.scripts -- Dictionary of initdb scripts Specify dictionary of scripts to be run at first boot e.g: scripts:
+
   ##   my_init_script.sh: |
   ##      #!/bin/sh
   ##      echo "Do something."
   ##
   scripts: {}
-  ## @param primary.initdb.scriptsConfigMap ConfigMap with scripts to be run at first boot
+  # initdb.scriptsConfigMap -- ConfigMap with scripts to be run at first boot
+
   ## NOTE: This will override `primary.initdb.scripts`
   ##
   scriptsConfigMap: ""
 
 containerPorts:
+  # containerPorts.postgresql -- PostgreSQL port
+
   postgresql: 5432
 ## m8flow-postgresql Autoscaling configuration
 ## ref: https://kubernetes.io/docs/tasks/run-application/horizontal-pod-autoscale/
-## @param autoscaling.enabled Enable autoscaling
-## @param autoscaling.minReplicas Minimum number of replicas
-## @param autoscaling.maxReplicas Maximum number of replicas
-## @param autoscaling.targetCPU Target CPU utilization percentage
-## @param autoscaling.targetMemory Target Memory utilization percentage
+# autoscaling.enabled -- Enable autoscaling
+
+# autoscaling.minReplicas -- Minimum number of replicas
+
+# autoscaling.maxReplicas -- Maximum number of replicas
+
+# autoscaling.targetCPU -- Target CPU utilization percentage
+
+# autoscaling.targetMemory -- Target Memory utilization percentage
+
 ##
 autoscaling:
   enabled: false
@@ -376,11 +488,12 @@ autoscaling:
   ##
   behavior:
     ## HPA behavior when scaling up
-    ## @param autoscaling.behavior.scaleUp.stabilizationWindowSeconds The number of seconds for which past recommendations should be considered while scaling up
-    ## @param autoscaling.behavior.scaleUp.selectPolicy The priority of policies that the autoscaler will apply when scaling up
-    ## @param autoscaling.behavior.scaleUp.policies [array] HPA scaling policies when scaling up
-    ## e.g:
-    ## Policy to scale 20% of the pod in 60s
+    # autoscaling.behavior.scaleUp.stabilizationWindowSeconds -- The number of seconds for which past recommendations should be considered while scaling up
+
+    # autoscaling.behavior.scaleUp.selectPolicy -- The priority of policies that the autoscaler will apply when scaling up
+
+    # autoscaling.behavior.scaleUp.policies -- HPA scaling policies when scaling up e.g: Policy to scale 20% of the pod in 60s
+
     ## - type: Percent
     ##   value: 20
     ##   periodSeconds: 60
@@ -390,11 +503,12 @@ autoscaling:
       selectPolicy: Max
       policies: []
     ## HPA behavior when scaling down
-    ## @param autoscaling.behavior.scaleDown.stabilizationWindowSeconds The number of seconds for which past recommendations should be considered while scaling down
-    ## @param autoscaling.behavior.scaleDown.selectPolicy The priority of policies that the autoscaler will apply when scaling down
-    ## @param autoscaling.behavior.scaleDown.policies [array] HPA scaling policies when scaling down
-    ## e.g:
-    ## Policy to scale one pod in 300s
+    # autoscaling.behavior.scaleDown.stabilizationWindowSeconds -- The number of seconds for which past recommendations should be considered while scaling down
+
+    # autoscaling.behavior.scaleDown.selectPolicy -- The priority of policies that the autoscaler will apply when scaling down
+
+    # autoscaling.behavior.scaleDown.policies -- HPA scaling policies when scaling down e.g: Policy to scale one pod in 300s
+
     ## - type: Pods
     ##   value: 1
     ##   periodSeconds: 300
@@ -412,39 +526,43 @@ autoscaling:
 ##
 
 persistence:
-  ## @param persistence.enabled Enable persistence
-  ## If enabled, nodes are using Persistent Volume Claims
-  ## If disabled, an emptyDir volume is used. This is not recommended.
+  # persistence.enabled -- Enable persistence If enabled, nodes are using Persistent Volume Claims If disabled, an emptyDir volume is used. This is not recommended.
+
   ##
   enabled: true
   # Existing PVC (optional)
+  # persistence.existingClaim -- Name of an existing PersistentVolumeClaim to mount
+
   existingClaim: ""
-  ## @param persistence.subPath The subdirectory of the volume to mount to, useful in dev environments and one PV for multiple services
+  # persistence.subPath -- The subdirectory of the volume to mount to, useful in dev environments and one PV for multiple services
+
   ##
   subPath: ""
-  ## @param persistence.storageClass Storage class of backing PVC
-  ## If defined, storageClassName: <storageClass>
-  ## If set to "-", storageClassName: "", which disables dynamic provisioning
-  ## If undefined (the default) or set to null, no storageClassName spec is
+  # persistence.storageClass -- Storage class of backing PVC If defined, storageClassName: <storageClass> If set to "-", storageClassName: "", which disables dynamic provisioning If undefined (the default) or set to null, no storageClassName spec is
+
   ##   set, choosing the default provisioner.  (gp2 on AWS, standard on
   ##   GKE, AWS & OpenStack)
   ##
   storageClass: ""
-  ## @param persistence.annotations Persistent Volume Claim annotations
+  # persistence.annotations -- Persistent Volume Claim annotations
+
   ##
   annotations: {}
-  ## @param persistence.labels Persistent Volume Claim labels
+  # persistence.labels -- Persistent Volume Claim labels
+
   ##
   labels: {}
-  ## @param persistence.accessModes Persistent Volume Access Modes
+  # persistence.accessModes -- Persistent Volume Access Modes
+
   ##
   accessModes:
     - ReadWriteOnce
-  ## @param persistence.size Size of data volume
+  # persistence.size -- Size of data volume
+
   ##
   size: 8Gi
-  ## @param persistence.matchLabels Persistent Volume selectors
   ## https://kubernetes.io/docs/concepts/storage/persistent-volumes/#selector
   ##
+  # persistence.selector -- Selector to bind the claim to a specific PersistentVolume
+
   selector: {}
-  ## @param persistence.matchExpressions matchExpressions Persistent Volume selectors

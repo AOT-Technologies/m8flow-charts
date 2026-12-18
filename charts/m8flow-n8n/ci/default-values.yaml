@@ -1,0 +1,7 @@
+# Minimal values for CI (ct lint/install, helm template + kubeconform).
+# Placeholders only: never real hosts, tags or credentials.
+n8n:
+  host: n8n.ci.example.com
+  webhookUrl: https://n8n.ci.example.com/
+persistence:
+  existingClaim: ci-n8n-data

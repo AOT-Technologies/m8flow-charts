@@ -10,52 +10,96 @@
 
 ## Exactly one. Every Beat publishes the same poll, so a second instance
 ## doubles every timer poll. templates/deployment.yaml refuses any other value.
+# replicaCount -- Number of pods. Only 1 is allowed; the chart refuses any other value
+
 replicaCount: 1
 
 image:
+  # image.registry -- Image registry
+
   registry: docker.io
+  # image.repository -- Image repository
+
   repository: m8flow/m8flow-backend
+  # image.pullPolicy -- Image pull policy
+
   pullPolicy: IfNotPresent
   # Required: a released tag (X.Y.Z-rc), the same as m8flow-backend's. Beat
   # imports the backend's Celery app, so it shares the backend's code and its
   # Alembic migration chain; deploy it with the backend, never on its own.
+  # image.tag -- Required. The same released tag as m8flow-backend
+
   tag: ""
+  # image.pullSecrets -- Names of Secrets used to pull the image from a private registry
+
   pullSecrets: []
 
+# nameOverride -- Override the chart name in object names
+
 nameOverride: ""
+# fullnameOverride -- Override the full object name
+
 fullnameOverride: ""
+# commonLabels -- Labels added to every object the chart creates
+
 commonLabels: {}
+# commonAnnotations -- Annotations added to every object the chart creates
+
 commonAnnotations: {}
+# podLabels -- Extra labels for the pods
+
 podLabels: {}
+# podAnnotations -- Annotations for the pods
+
 podAnnotations: {}
 
 ## Recreate: a rolling update would run the old and new Beat at once, and both
 ## would publish the poll for the overlap.
 updateStrategy:
+  # updateStrategy.type -- Keep `Recreate`: a rolling update would run two Beats at once and double every poll
+
   type: Recreate
 
 ## m8flow-backend's ConfigMap (broker URL, database, tenancy). Beat reads the
 ## same settings as the backend family.
+# sharedConfigMap -- ConfigMap loaded first: the m8flow-backend release's own ConfigMap, so Beat uses the backend's settings
+
 sharedConfigMap: m8flow-backend
 ## The same Secret as m8flow-backend's, built from AWS Secrets Manager.
+# existingSecret -- Required. The same Secret as m8flow-backend's `existingSecret`
+
 existingSecret: ""
 
 ## Chart-specific environment, rendered into this chart's own ConfigMap.
 config:
   # How often Beat publishes the timer poll. The backend defaults to 10.
+  # config.M8FLOW_SCHEDULER_POLL_SECONDS -- Seconds between timer polls published to the queue
+
   M8FLOW_SCHEDULER_POLL_SECONDS: "10"
+
+# extraEnvVars -- Extra environment variables for the container
 
 extraEnvVars:
   # See charts/m8flow-backend/values.yaml for why this is needed.
   - name: M8FLOW_BACKEND_USE_UV
     value: "false"
+# extraEnvVarsCM -- Name of a ConfigMap with extra environment variables
+
 extraEnvVarsCM: ""
+# extraEnvVarsSecret -- Name of a Secret with extra environment variables
+
 extraEnvVarsSecret: ""
+# extraVolumes -- Extra volumes for the pods
+
 extraVolumes: []
+# extraVolumeMounts -- Extra volume mounts for the container
+
 extraVolumeMounts: []
 
 ## There is no `beat` mode in m8flow-backend/bin/run_m8flow_celery_worker.sh,
 ## so this sets up the same environment that script does and then starts Beat.
+# command -- Container command. It sets up the backend's environment and starts Celery Beat
+
 command:
   - bash
   - -c
@@ -80,54 +124,122 @@ command:
     exec python -m celery -A m8flow_backend.background_processing.celery_worker:celery_app \
       beat --loglevel "${M8FLOW_BACKEND_CELERY_LOG_LEVEL:-info}" \
       --schedule /var/run/m8flow-beat/schedule
+# args -- Override the container arguments
+
 args: []
+# lifecycleHooks -- Lifecycle hooks for the container
+
 lifecycleHooks: {}
 
 diagnosticMode:
+  # diagnosticMode.enabled -- Diagnostic mode: replaces the command so the container idles for debugging. Probes are disabled
+
   enabled: false
+  # diagnosticMode.command -- Command used in diagnostic mode
+
   command:
     - sleep
+  # diagnosticMode.args -- Arguments used in diagnostic mode
+
   args:
     - infinity
 
+# automountServiceAccountToken -- Mount the ServiceAccount token in the pods. Keep false unless the app calls the Kubernetes API
+
 automountServiceAccountToken: true
 serviceAccount:
+  # serviceAccount.create -- Create a ServiceAccount for the pods
+
   create: true
+  # serviceAccount.name -- ServiceAccount name. Generated from the release name when empty and `create` is true
+
   name: ""
+  # serviceAccount.annotations -- Annotations for the ServiceAccount (for example an IAM role for IRSA)
+
   annotations: {}
+  # serviceAccount.automountServiceAccountToken -- Mount the ServiceAccount token in the pods
+
   automountServiceAccountToken: false
 
 podSecurityContext:
+  # podSecurityContext.enabled -- Apply the pod security context
+
   enabled: false
+  # podSecurityContext.fsGroup -- Group ID that owns mounted volumes
+
   fsGroup: 1001
 containerSecurityContext:
+  # containerSecurityContext.enabled -- Apply the container security context
+
   enabled: false
+  # containerSecurityContext.runAsUser -- User ID the container runs as
+
   runAsUser: 1001
+  # containerSecurityContext.runAsGroup -- Group ID the container runs as
+
   runAsGroup: 1001
+  # containerSecurityContext.runAsNonRoot -- Require the container to run as a non-root user
+
   runAsNonRoot: false
+  # containerSecurityContext.privileged -- Run the container privileged
+
   privileged: false
+  # containerSecurityContext.readOnlyRootFilesystem -- Mount the root filesystem read-only
+
   readOnlyRootFilesystem: false
+  # containerSecurityContext.allowPrivilegeEscalation -- Allow privilege escalation
+
   allowPrivilegeEscalation: false
   capabilities:
+    # containerSecurityContext.capabilities.drop -- Linux capabilities to drop
+
     drop: ["ALL"]
   seccompProfile:
+    # containerSecurityContext.seccompProfile.type -- Seccomp profile type
+
     type: "RuntimeDefault"
 
 ## Beat wakes up, publishes one small message and sleeps. It needs very little.
+# resourcesPreset -- Bitnami resource preset, used only when `resources` is empty. Set `resources` explicitly for production
+
 resourcesPreset: "nano"
 resources:
   limits:
+    # resources.limits.cpu -- CPU limit
+
     cpu: 100m
+    # resources.limits.memory -- Memory limit
+
     memory: 256Mi
   requests:
+    # resources.requests.cpu -- CPU request
+
     cpu: 25m
+    # resources.requests.memory -- Memory request
+
     memory: 128Mi
 
+# hostAliases -- Extra /etc/hosts entries for the pods
+
 hostAliases: []
+# affinity -- Affinity rules for the pods
+
 affinity: {}
+# nodeSelector -- Node labels the pods must be scheduled on
+
 nodeSelector: {}
+# tolerations -- Tolerations for the pods
+
 tolerations: []
+# topologySpreadConstraints -- Topology spread constraints for the pods
+
 topologySpreadConstraints: []
+# priorityClassName -- Priority class for the pods
+
 priorityClassName: ""
+# schedulerName -- Scheduler for the pods. Empty uses the default scheduler
+
 schedulerName: ""
+# terminationGracePeriodSeconds -- Seconds the pod is given to shut down
+
 terminationGracePeriodSeconds: ""

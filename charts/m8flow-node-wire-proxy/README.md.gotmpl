@@ -1,0 +1,31 @@
+{{ template "m8flow.header" . }}
+
+m8flow's connector proxy on the node-wire runtime, the default in next-gen. The backend sends Service Task connector calls to it (HTTP, GitHub, n8n, SMTP, Slack, Salesforce, Stripe, Postgres), usually at `http://m8flow-node-wire-proxy:6844`.
+
+It refuses to start without `M8FLOW_CONNECTOR_PROXY_API_KEY`, and the backend must send the same key. The key comes from the Secret named in `existingSecret` (key name in `apiKeySecretKey`).
+
+Health: `GET /liveness`, which needs no key, is used for both probes.
+
+{{ template "m8flow.deprecated" . }}
+
+{{ template "m8flow.install" . }}
+
+{{ template "m8flow.requirements" . }}
+
+## Required values
+
+The chart refuses to render until these are set:
+
+| Value | Why |
+|-------|-----|
+| `image.tag` | A released m8flow-node-wire-proxy tag (X.Y.Z-rc) |
+| `existingSecret` | The Secret holding M8FLOW_CONNECTOR_PROXY_API_KEY |
+
+## Prerequisites
+
+- A Secret holding the connector API key, named in `existingSecret`. The backend's Secret must hold the same value.
+- `image.tag` set to a released `m8flow-node-wire-proxy` tag.
+
+{{ template "m8flow.values" . }}
+
+{{ template "m8flow.footer" . }}

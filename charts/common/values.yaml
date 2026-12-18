@@ -1,0 +1,3 @@
+# Library chart: it has no values of its own. Its templates read the values of
+# the chart that bundles it.
+{}

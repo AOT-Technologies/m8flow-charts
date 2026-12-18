@@ -1,6 +1,6 @@
 ## m8flow-vault-provisioner
 ##
-## The isolated Vault tenant-identity provisioner introduced by m8flow PR #358.
+## The isolated Vault tenant-identity provisioner introduced by m8flow PR  # 358.
 ## It is the backend image run as `python -m m8flow_backend.vault_provisioner_service`,
 ## serving a small private HTTP API on port 8098:
 ##
@@ -12,7 +12,7 @@
 ## constant time against M8FLOW_VAULT_PROVISIONER_API_TOKEN.
 ##
 ## WHY IT IS A SEPARATE WORKLOAD
-## From PR #358 on, the backend and workers can no longer write Vault policies
+## From PR  # 358 on, the backend and workers can no longer write Vault policies
 ## or mint SecretIDs. They hold a runtime AppRole with almost no privilege and
 ## call this service instead, receiving only short-lived tenant-scoped tokens.
 ## This pod holds the control AppRole. Mount that credential nowhere else.
@@ -21,55 +21,67 @@
 ## M8FLOW_VAULT_ENABLED=true and no provisioner URL, every tenant secret
 ## operation fails with "Vault tenant login provisioner is not configured."
 
-## @param replicaCount Number of replicas.
+# replicaCount -- Number of replicas.
+
 ## The service is stateless and holds no cache, so more than one is safe; one is
 ## enough for the request volume, and a restart costs at most one failed call.
 replicaCount: 1
 
 image:
+  # image.registry -- Image registry
+
   registry: docker.io
+  # image.repository -- Image repository
+
   repository: m8flow/m8flow-backend
+  # image.pullPolicy -- Image pull policy
+
   pullPolicy: IfNotPresent
-  ## @param image.tag Required. MUST match m8flow-backend's tag in the same
-  ## namespace: the provisioner and the backend speak a private HTTP contract
-  ## that ships inside the image, and running them on different releases is
-  ## not supported.
+  # image.tag -- Required. MUST match m8flow-backend's tag in the same namespace: the provisioner and the backend speak a private HTTP contract that ships inside the image, and running them on different releases is not supported.
+
   tag: ""
-  ## @param image.digest Pin by digest instead of tag, if preferred.
+  # image.digest -- Pin by digest instead of tag, if preferred.
+
   digest: ""
-  ## @param image.pullSecrets Secrets for pulling from a private registry.
+  # image.pullSecrets -- Secrets for pulling from a private registry.
+
   pullSecrets: []
 
-## @param nameOverride / fullnameOverride Standard Helm name overrides.
+# nameOverride -- / fullnameOverride Standard Helm name overrides.
+
 nameOverride: ""
+# fullnameOverride -- Override the full object name
+
 fullnameOverride: ""
 
-## @param command The provisioner entry point. Not the backend entrypoint
-## script: this process must not run migrations, Celery or the web server.
+# command -- The provisioner entry point. Not the backend entrypoint script: this process must not run migrations, Celery or the web server.
+
 command:
   - python
   - -m
   - m8flow_backend.vault_provisioner_service
-## @param args Override default container args.
+# args -- Override default container args.
+
 args: []
 
-## @param containerPorts.http Port the provisioner listens on. Keep in step
-## with M8FLOW_VAULT_PROVISIONER_PORT in extraEnvVars.
+# containerPorts.http -- Port the provisioner listens on. Keep in step with M8FLOW_VAULT_PROVISIONER_PORT in extraEnvVars.
+
 containerPorts:
   http: 8098
 
 service:
-  ## @param service.port Service port. The backend's
-  ## M8FLOW_VAULT_PROVISIONER_URL must point here.
+  # service.port -- Service port. The backend's M8FLOW_VAULT_PROVISIONER_URL must point here.
+
   port: 8098
-  ## @param service.clusterIP Static clusterIP, or None for a headless service.
+  # service.clusterIP -- Static clusterIP, or None for a headless service.
+
   clusterIP: ""
-  ## @param service.annotations Additional service annotations.
+  # service.annotations -- Additional service annotations.
+
   annotations: {}
 
-## @param extraEnvVars Vault settings for this pod. REQUIRED: there is no
-## sharedConfigMap and no existingSecret in this chart (see the note at the top
-## of templates/deployment.yaml), so everything the process needs is set here.
+# extraEnvVars -- Vault settings for this pod. REQUIRED: there is no sharedConfigMap and no existingSecret in this chart (see the note at the top of templates/deployment.yaml), so everything the process needs is set here.
+
 ##
 ## Expected at minimum:
 ##   M8FLOW_VAULT_ADDR                          the environment's Vault address
@@ -85,20 +97,20 @@ extraEnvVars:
   - name: M8FLOW_BACKEND_USE_UV
     value: "false"
 
-## @param extraEnvVarsCM Optional ConfigMap of extra env vars. Intentionally no
-## extraEnvVarsSecret: credentials belong on a mounted volume, not in env.
+# extraEnvVarsCM -- Optional ConfigMap of extra env vars. Intentionally no extraEnvVarsSecret: credentials belong on a mounted volume, not in env.
+
 extraEnvVarsCM: ""
 
-## @param extraVolumes / extraVolumeMounts The Vault credential files. Mount the
-## Secret holding the CONTROL AppRole here, and nowhere else in the namespace.
+# extraVolumes -- The Vault credential files. Mount the Secret holding the CONTROL AppRole here (with extraVolumeMounts), and nowhere else in the namespace.
+
 ## Use defaultMode 0444: a Secret volume is owned by root, the container runs as
 ## uid 1000, and owner-only mode leaves it unreadable.
 extraVolumes: []
+# extraVolumeMounts -- Where extraVolumes are mounted in the container, for example /vault.
 extraVolumeMounts: []
 
-## @param livenessProbe / readinessProbe /healthz needs no Vault round trip, so
-## the pod stays ready while Vault is briefly unreachable; the backend's own
-## fail-closed behaviour is what reports a Vault outage.
+# livenessProbe -- / readinessProbe /healthz needs no Vault round trip, so the pod stays ready while Vault is briefly unreachable; the backend's own fail-closed behaviour is what reports a Vault outage.
+
 livenessProbe:
   enabled: true
   initialDelaySeconds: 15
@@ -107,18 +119,33 @@ livenessProbe:
   failureThreshold: 3
   successThreshold: 1
 readinessProbe:
+  # readinessProbe.enabled -- Enable the probe
+
   enabled: true
+  # readinessProbe.initialDelaySeconds -- Seconds after the container starts before the first probe
+
   initialDelaySeconds: 5
+  # readinessProbe.periodSeconds -- Seconds between probes
+
   periodSeconds: 10
+  # readinessProbe.timeoutSeconds -- Seconds before a probe times out
+
   timeoutSeconds: 3
+  # readinessProbe.failureThreshold -- Consecutive failures before the probe is considered failed
+
   failureThreshold: 3
+  # readinessProbe.successThreshold -- Consecutive successes before the probe is considered passed
+
   successThreshold: 1
-## @param customLivenessProbe / customReadinessProbe Replace the probes wholesale.
+# customLivenessProbe -- / customReadinessProbe Replace the probes wholesale.
+
 customLivenessProbe: {}
+# customReadinessProbe -- Custom readiness probe. Replaces the default one
+
 customReadinessProbe: {}
 
-## @param resources Explicit requests and limits. A small control-plane process
-## doing short, infrequent calls.
+# resources -- Explicit requests and limits. A small control-plane process doing short, infrequent calls.
+
 resources:
   limits:
     cpu: 300m
@@ -126,41 +153,67 @@ resources:
   requests:
     cpu: 50m
     memory: 192Mi
-## @param resourcesPreset Used only when resources is empty.
+# resourcesPreset -- Used only when resources is empty.
+
 resourcesPreset: "none"
 
-## @param podSecurityContext / containerSecurityContext Run unprivileged.
+# podSecurityContext -- / containerSecurityContext Run unprivileged.
+
 podSecurityContext:
   enabled: true
   fsGroup: 1000
 containerSecurityContext:
+  # containerSecurityContext.enabled -- Apply the container security context
+
   enabled: true
+  # containerSecurityContext.runAsUser -- User ID the container runs as
+
   runAsUser: 1000
+  # containerSecurityContext.runAsGroup -- Group ID the container runs as
+
   runAsGroup: 1000
+  # containerSecurityContext.runAsNonRoot -- Require the container to run as a non-root user
+
   runAsNonRoot: true
+  # containerSecurityContext.allowPrivilegeEscalation -- Allow privilege escalation
+
   allowPrivilegeEscalation: false
+  # containerSecurityContext.readOnlyRootFilesystem -- Mount the root filesystem read-only
+
   readOnlyRootFilesystem: false
   capabilities:
+    # containerSecurityContext.capabilities.drop -- Linux capabilities to drop
+
     drop: ["ALL"]
   seccompProfile:
+    # containerSecurityContext.seccompProfile.type -- Seccomp profile type
+
     type: "RuntimeDefault"
 
-## @param updateStrategy Rolling is fine: the service is stateless, and the
-## backend retries a failed provisioner call.
+# updateStrategy -- Rolling is fine: the service is stateless, and the backend retries a failed provisioner call.
+
 updateStrategy:
   type: RollingUpdate
 
 serviceAccount:
+  # serviceAccount.create -- Create a ServiceAccount for the pods
+
   create: true
+  # serviceAccount.name -- ServiceAccount name. Generated from the release name when empty and `create` is true
+
   name: ""
+  # serviceAccount.annotations -- Annotations for the ServiceAccount (for example an IAM role for IRSA)
+
   annotations: {}
+  # serviceAccount.automountServiceAccountToken -- Mount the ServiceAccount token in the pods
+
   automountServiceAccountToken: false
-## @param automountServiceAccountToken The provisioner never calls the
-## Kubernetes API.
+# automountServiceAccountToken -- The provisioner never calls the Kubernetes API.
+
 automountServiceAccountToken: false
 
-## @param diagnosticMode Replace command and args to keep the pod alive for
-## debugging. Never leave this on: it stops the provisioner serving.
+# diagnosticMode -- Replace command and args to keep the pod alive for debugging. Never leave this on: it stops the provisioner serving.
+
 diagnosticMode:
   enabled: false
   command:
@@ -168,17 +221,31 @@ diagnosticMode:
   args:
     - infinity
 
-## @param commonLabels / commonAnnotations Added to every rendered object.
+# commonLabels -- / commonAnnotations Added to every rendered object.
+
 commonLabels: {}
+# commonAnnotations -- Annotations added to every object the chart creates
+
 commonAnnotations: {}
-## @param podLabels / podAnnotations Added to the pod only.
+# podLabels -- / podAnnotations Added to the pod only.
+
 podLabels: {}
+# podAnnotations -- Annotations for the pods
+
 podAnnotations: {}
 
-## @param hostAliases / affinity / nodeSelector / tolerations / priorityClassName
-## Standard scheduling controls.
+# hostAliases -- / affinity / nodeSelector / tolerations / priorityClassName Standard scheduling controls.
+
 hostAliases: []
+# affinity -- Affinity rules for the pods
+
 affinity: {}
+# nodeSelector -- Node labels the pods must be scheduled on
+
 nodeSelector: {}
+# tolerations -- Tolerations for the pods
+
 tolerations: []
+# priorityClassName -- Priority class for the pods
+
 priorityClassName: ""

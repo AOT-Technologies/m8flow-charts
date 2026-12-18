@@ -1,0 +1,17 @@
+{{ template "m8flow.header" . }}
+
+An in-cluster PostgreSQL StatefulSet, intended for local development and tests only. m8flow environments use a managed PostgreSQL database instead.
+
+{{ template "m8flow.deprecated" . }}
+
+{{ template "m8flow.install" . }}
+
+{{ template "m8flow.requirements" . }}
+
+## Prerequisites
+
+- A PersistentVolumeClaim or a default StorageClass for the data (`persistence.*`).
+
+{{ template "m8flow.values" . }}
+
+{{ template "m8flow.footer" . }}

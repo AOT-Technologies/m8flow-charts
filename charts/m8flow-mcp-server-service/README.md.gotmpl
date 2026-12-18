@@ -1,0 +1,31 @@
+{{ template "m8flow.header" . }}
+
+m8flow's Model Context Protocol (MCP) server. It exposes m8flow's REST API and process execution as MCP tools over HTTP, so AI agents can call them. Requests are authenticated against `m8flow-iam` (Keycloak).
+
+{{ template "m8flow.deprecated" . }}
+
+{{ template "m8flow.install" . }}
+
+{{ template "m8flow.requirements" . }}
+
+## Required values
+
+The chart refuses to render until these are set, unless `existingSecret` names a Secret you created with the keys `CLIENT_SECRET` (the `m8flow-backend` Keycloak client's secret) and `M8FLOW_BEARER_TOKEN` (may be empty). That is the recommended way.
+
+| Value | Why |
+|-------|-----|
+| `mcp.keycloak.clientSecret` | For browser (OIDC) login - same secret as backend.openIdClientSecretKey elsewhere in this repo (same Keycloak client) |
+
+## Prerequisites
+
+- `m8flow-iam` (Keycloak) with the MCP client configured; its secret goes in `mcp.keycloak.clientSecret`.
+- `m8flow-backend` reachable from the server.
+- An ingress controller if the server must be reachable outside the cluster.
+
+## Image tag
+
+`image.tag` defaults to the chart's `appVersion`. Set it to the m8flow release you run, the same as the backend.
+
+{{ template "m8flow.values" . }}
+
+{{ template "m8flow.footer" . }}

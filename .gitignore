@@ -1,8 +1,13 @@
+# Packaged charts and vendored dependencies are build output.
 *.tgz
-/.idea/*
-.vscode
-.DS_Store
-Chart.lock
-**/Chart.lock
+charts/*/charts/
 charts/*/tmpcharts/
 .release-packages/
+.cr-release-packages/
+
+# Chart.lock is committed on purpose: it pins the resolved dependency versions.
+
+# Editors and OS
+/.idea/
+.vscode/
+.DS_Store

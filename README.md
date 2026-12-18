@@ -1,129 +1,157 @@
-# m8flow-charts
+# m8flow Helm charts
 
-Helm charts for running m8flow on Kubernetes (EKS `m8flow-eks`). This repo
-owns the app layer only:
+[![Lint and test charts](https://github.com/AOT-Technologies/m8flow-charts/actions/workflows/lint-test.yaml/badge.svg?branch=develop)](https://github.com/AOT-Technologies/m8flow-charts/actions/workflows/lint-test.yaml)
+[![Release charts](https://github.com/AOT-Technologies/m8flow-charts/actions/workflows/release.yaml/badge.svg)](https://github.com/AOT-Technologies/m8flow-charts/actions/workflows/release.yaml)
+[![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 
-- the platform (VPC, cluster, RDS, EFS, IAM, ECR) and each environment's
-  values and secrets script live in
-  [`m8flow-deployment`](https://github.com/AOT-Technologies/m8flow-deployment);
-- the application source and its CI/CD (image builds, releases, deploys) live
-  in [`m8flow`](https://github.com/AOT-Technologies/m8flow).
+Helm charts for running [m8flow](https://github.com/AOT-Technologies/m8flow),
+a multi-tenant platform for designing, automating and managing BPMN-based
+business processes, on Kubernetes.
 
-How to deploy next-gen into an environment, step by step:
-[`m8flow-deployment/docs/next-gen-app-deployment.md`](https://github.com/AOT-Technologies/m8flow-deployment/blob/eks-infra/docs/next-gen-app-deployment.md).
+The charts are published as signed OCI artifacts to GitHub Container Registry:
 
-## Two lines of the app
-
-| Line | m8flow branch | Where it runs | Charts |
-|---|---|---|---|
-| **next-gen** | `main` | dev, QA, demo | backend, celery-worker, nats-consumer, notification-worker **2.x**; celery-beat, designer **1.x**; iam **1.1+** |
-| **1.0.x** (legacy) | `main-v1` | demo, QA | the `*-1.0.0` chart releases |
-
-The 2.x charts do not fit the 1.0.x app (they need `existingSecret` and the
-next-gen configuration). Until demo and QA move to next-gen, upgrade them from
-the 1.0.0 release packages, not from a checkout of `main`:
-
-```bash
-gh release download m8flow-backend-1.0.0 --repo AOT-Technologies/m8flow-charts
+```text
+oci://ghcr.io/aot-technologies/charts/<chart>
 ```
+
+## Quick start
+
+Helm 3.8+ (Helm 4 recommended) installs charts straight from the registry; no
+`helm repo add` is needed.
+
+```console
+helm show values oci://ghcr.io/aot-technologies/charts/m8flow-backend --version 2.0.3 > values.yaml
+# edit values.yaml: every chart README lists the values you must set
+helm install m8flow-backend oci://ghcr.io/aot-technologies/charts/m8flow-backend \
+  --version 2.0.3 --namespace m8flow --create-namespace -f values.yaml
+```
+
+Always pin `--version`. Each chart README (linked below) lists its required
+values, prerequisites and every parameter.
 
 ## Charts
 
-| Chart | What it runs | Line |
-|---|---|---|
-| `common` | Library chart (helpers); every chart depends on it | both |
-| `m8flow-iam` | Keycloak: m8flow's image (theme, realm import, mapper SPIs) | both |
-| `m8flow-backend` | The API (`/v1.0`). An nginx sidecar strips `/api`, so the ALB serves it at `/api/*` and `/v1.0/*` (login callback). Runs the database migrations; its init Job ensures Keycloak's master super-admin | next-gen (2.x) |
-| `m8flow-celery-worker` | Background tasks, same image as the backend | next-gen (2.x) |
-| `m8flow-designer` | The UI, at `/` | next-gen |
-| `m8flow-node-wire-proxy` | next-gen's connector proxy, on the node-wire runtime. Needs the shared connector-proxy API key | next-gen |
-| `m8flow-connector-proxy` | The old Spiff connector proxy, replaced by `m8flow-node-wire-proxy` on next-gen | 1.0.x |
-| `m8flow-redis`, `m8flow-minio`, `m8flow-nats` | Shared services | both |
-| `m8flow-n8n` | n8n, in QA and demo only | both |
-| `m8flow-mcp-server-service` | m8flow's MCP server. For next-gen: `mcp.m8flowApiUrl` without `/api` (the MCP adds `/v1.0`), and `existingSecret` with the `m8flow-backend` client secret | both |
-| `m8flow-frontend` | The old UI, replaced by `m8flow-designer` | 1.0.x |
-| `m8flow-nats-consumer` | Starts process instances from NATS events (`m8flow.events.>`), same image as the backend | next-gen (2.x) |
-| `m8flow-notification-worker` | Sends the notifications the backend publishes on NATS (`m8flow.notifications.>`), same image as the backend | next-gen (2.x) |
-| `m8flow-celery-beat` | Publishes the periodic timer poll so BPMN timers fire, same image as the backend. Exactly one instance | next-gen |
-| `m8flow-vault-provisioner` | Holds the only Vault credential allowed to create tenant roles and policies; the backend and workers call it for tenant-scoped tokens. Same image as the backend. Required wherever Vault is enabled on 2.1.x+ | next-gen (2.1.x+) |
-| `m8flow-postgresql` | Not used: environments use RDS | none |
+| Chart | What it runs |
+|-------|--------------|
+| [m8flow-iam](charts/m8flow-iam) | Keycloak with m8flow's realm, theme and extensions |
+| [m8flow-backend](charts/m8flow-backend) | The API, with an nginx sidecar; runs the database migrations |
+| [m8flow-celery-worker](charts/m8flow-celery-worker) | Background tasks (backend image) |
+| [m8flow-celery-beat](charts/m8flow-celery-beat) | Publishes the timer poll so BPMN timers fire. Exactly one instance |
+| [m8flow-nats-consumer](charts/m8flow-nats-consumer) | Starts process instances from NATS events (backend image) |
+| [m8flow-notification-worker](charts/m8flow-notification-worker) | Sends notifications published on NATS (backend image) |
+| [m8flow-vault-provisioner](charts/m8flow-vault-provisioner) | Holds the only Vault credential that can create tenant roles; required when Vault is enabled |
+| [m8flow-designer](charts/m8flow-designer) | The user interface |
+| [m8flow-node-wire-proxy](charts/m8flow-node-wire-proxy) | Connector proxy for Service Tasks |
+| [m8flow-mcp-server-service](charts/m8flow-mcp-server-service) | Model Context Protocol server for AI agents |
+| [m8flow-redis](charts/m8flow-redis) | Redis: Celery broker and cache |
+| [m8flow-nats](charts/m8flow-nats) | NATS JetStream: event and notification bus |
+| [m8flow-minio](charts/m8flow-minio) | MinIO object storage |
+| [m8flow-n8n](charts/m8flow-n8n) | n8n workflow automation, optional |
+| [m8flow-postgresql](charts/m8flow-postgresql) | In-cluster PostgreSQL for development and tests only |
+| [m8flow-connector-proxy](charts/m8flow-connector-proxy) | Connector proxy of m8flow 1.x; replaced by node-wire-proxy |
+| [m8flow-frontend](charts/m8flow-frontend) | UI of m8flow 1.x; replaced by designer |
+| [common](charts/common) | Library chart with shared helpers, bundled into every chart |
 
-## Images
+## Deploying m8flow
 
-next-gen images are on Docker Hub, in the public `m8flow` organization
-(`docker.io/m8flow/m8flow-backend`, `m8flow-designer`, `m8flow-keycloak`,
-`m8flow-node-wire-proxy`, `m8flow-mcp`, `m8flow-connector-proxy`), built and
-pushed by the m8flow repository's **Release** workflow at `X.Y.Z-rc` tags.
-They were in ECR (us-east-2) until 2026-10. A release never reuses a tag, so
-the charts default to `pullPolicy: IfNotPresent`. Never re-push an existing
-tag: nodes keep the image they already pulled under it.
+m8flow is several charts installed into one namespace, in a set order.
+**[charts/README.md](charts/README.md) is the step-by-step guide**: what you
+need, storage, the Secrets each chart reads, the install order with commands
+and values, the checks, and upgrades.
 
-`image.tag` has no default in the next-gen charts: an install without one
-fails with a clear message instead of running an old image.
-`m8flow-backend`, `m8flow-celery-worker`,
-`m8flow-nats-consumer`, `m8flow-notification-worker`, `m8flow-celery-beat` and
-`m8flow-vault-provisioner`
-must use
-the **same** tag: they share one database and Alembic migration chain, and an
-older image crash-loops once a newer one has migrated the database.
-`m8flow-vault-provisioner` is in that list for a different reason: it and the
-backend speak a private HTTP contract that ships inside the image.
+### One image tag for the backend family
 
-## Configuration and secrets (next-gen)
+`m8flow-backend`, `m8flow-celery-worker`, `m8flow-celery-beat`,
+`m8flow-nats-consumer`, `m8flow-notification-worker` and
+`m8flow-vault-provisioner` run the same `m8flow-backend` image and must all
+use the **same** `image.tag`. They share one database and migration chain: an
+older image crash-loops once a newer one has migrated the database. The vault
+provisioner also speaks a private HTTP contract with the backend that ships
+inside the image.
 
-- **Values:** one file per chart and environment in `m8flow-deployment`,
-  `k8s/helm-values/<env>/`. They hold no secrets.
-- **Secrets:** two Kubernetes Secrets, created from AWS Secrets Manager
-  (`m8flow-<env>-app-secrets`) by `m8flow-deployment/scripts/m8flow-app-secrets.py`:
-  - `m8flow-app-secrets`, read by backend, celery-worker,
-    nats-consumer, notification-worker and celery-beat
-    (`existingSecret`);
-  - `m8flow-iam-secrets`, read by m8flow-iam (`auth.existingSecret`).
+These charts have no default `image.tag` and refuse to render without one, so
+an install never silently runs an old image. Images are published to Docker
+Hub under [`m8flow`](https://hub.docker.com/u/m8flow); release tags are never
+reused, so the charts use `pullPolicy: IfNotPresent`.
 
-## Prerequisites
+### Two lines of the application
 
-```bash
-aws eks update-kubeconfig --region ca-central-1 --name m8flow-eks
-helm dependency build charts/<chart>     # fetches `common`; after any Chart.yaml change too
-```
+| Line | m8flow branch | Charts |
+|------|---------------|--------|
+| next-gen (2.x) | `main` | the current charts in this repository |
+| 1.0.x (legacy) | `main-v1` | the `*-1.0.0` chart releases on the [Releases page](https://github.com/AOT-Technologies/m8flow-charts/releases) |
 
-## Install order (next-gen)
-
-1. Shared services, if the namespace doesn't have them: `m8flow-redis`,
-   `m8flow-minio`, `m8flow-nats`.
-2. The two Secrets (the secrets script).
-3. `m8flow-iam`. Wait for "Realm configuration complete" in its log, not just
-   a Running pod: the realm setup takes several minutes.
-4. `m8flow-backend`.
-5. `m8flow-celery-worker`, `m8flow-nats-consumer`,
-   `m8flow-notification-worker`, `m8flow-celery-beat`. The NATS two need a
-   backend image that has `m8flow-nats-consumer/` (built after m8flow #245).
-   `m8flow-celery-beat` publishes the timer poll the worker runs, so install
-   it with the worker; exactly one instance, never scaled.
-6. `m8flow-node-wire-proxy`.
-7. `m8flow-designer`, last. Its ALB rule at `/` has `group.order` 100, after
-   the backend (10) and Keycloak (20).
-
-For example:
-
-```bash
-helm upgrade --install m8flow-backend charts/m8flow-backend -n dev \
-  -f ../m8flow-deployment/k8s/helm-values/dev/m8flow-backend.yaml
-```
+The next-gen charts do not fit the 1.0.x application: they expect
+`existingSecret` and the next-gen configuration.
 
 ## Upgrading
 
-- **Images:** deploy a released image with the component's workflow in the
-  m8flow repository (manual dispatch). It patches the image and checks
-  health; in dev it also rolls back to the previous image if the check fails.
-- **Charts or values:** `helm upgrade` as above. After any CD deploy, first set
-  `image.tag` in the values file to the running tag, or the upgrade rolls the
-  image back, and add `--force-conflicts` (Helm 4 applies server-side, and the
-  CD patch owns the image field).
+```console
+helm upgrade <release> oci://ghcr.io/aot-technologies/charts/<chart> --version <new> -n <namespace> -f values.yaml
+```
 
-## Releasing a chart
+- Read the chart's `artifacthub.io/changes` (in `helm show chart`) or its
+  GitHub Release first. A major version means the upgrade needs action.
+- If something other than Helm patches the image (a CD pipeline, for
+  example), set `image.tag` in your values to the running tag first, or the
+  upgrade rolls the image back. Helm 4 applies changes server-side; add
+  `--force-conflicts` when another field manager owns a field.
 
-A merge to `main` runs `release-charts.yaml`: every changed chart whose
-`version` has no release yet is packaged and published as a GitHub Release
-(`<chart>-<version>`). Bump `version` in `Chart.yaml` with every change, or the
-release is skipped.
+## Using the charts with Argo CD
+
+Register the registry once as an OCI Helm repository (no credentials are
+needed; the packages are public):
+
+```yaml
+apiVersion: v1
+kind: Secret
+metadata:
+  name: m8flow-charts
+  namespace: argocd
+  labels:
+    argocd.argoproj.io/secret-type: repository
+stringData:
+  type: helm
+  name: m8flow-charts
+  url: ghcr.io/aot-technologies/charts
+  enableOCI: "true"
+```
+
+Then point an `Application` at a chart and version:
+
+```yaml
+spec:
+  source:
+    repoURL: ghcr.io/aot-technologies/charts
+    chart: m8flow-backend
+    targetRevision: 2.0.3
+    helm:
+      valueFiles: [...]
+```
+
+Charts that generate passwords when none are given (`m8flow-iam`,
+`m8flow-nats`) generate new ones on every Argo CD render, because Argo CD
+renders without cluster access. Give them explicit credentials or an existing
+Secret.
+
+## Verifying a chart
+
+Every published chart is signed by this repository's release workflow with
+[cosign](https://docs.sigstore.dev/) keyless signing:
+
+```console
+cosign verify ghcr.io/aot-technologies/charts/m8flow-backend:2.0.3 \
+  --certificate-identity-regexp '^https://github.com/AOT-Technologies/m8flow-charts/\.github/workflows/release\.yaml@refs/heads/main$' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+```
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the branch model, versioning rules,
+local checks and the release process. Report security problems privately as
+described in [SECURITY.md](SECURITY.md).
+
+## License
+
+[Apache License 2.0](LICENSE). The `common` library chart is derived from the
+Bitnami common chart; see [NOTICE](NOTICE).

@@ -1,0 +1,45 @@
+{{ template "m8flow.header" . }}
+
+The m8flow API: a Python (Flask) service that runs BPMN/DMN processes, forms and tenant administration. The pod has two containers: the API on port 8000 and an nginx sidecar that strips the `/api` prefix from requests coming through the ingress.
+
+A post-install/post-upgrade hook Job (`keycloakMasterAdminInit`) runs the backend's `bin/ensure_keycloak_master_super_admin.sh` with the `m8flow-keycloak` image, so the Keycloak master super-admin exists after every install or upgrade.
+
+{{ template "m8flow.deprecated" . }}
+
+{{ template "m8flow.install" . }}
+
+{{ template "m8flow.requirements" . }}
+
+## Required values
+
+The chart refuses to render until these are set:
+
+| Value | Why |
+|-------|-----|
+| `image.tag` | A released m8flow-backend tag (X.Y.Z-rc), the same on m8flow-backend and m8flow-celery-worker |
+| `existingSecret` | Secret with the backend's credentials, loaded with envFrom. It is created outside Helm from AWS Secrets Manager (m8flow-<env>-app-secrets), so no secret ever lands in values or in Helm's release history. Expected keys: |
+| `keycloakMasterAdminInit.image` | The m8flow-keycloak image (it provides kcadm.sh) |
+
+## Prerequisites
+
+- PostgreSQL reachable from the cluster. The connection details are in the Secret named in `existingSecret`, never in values.
+- `m8flow-iam` (Keycloak), `m8flow-redis` (Celery broker), `m8flow-nats` and `m8flow-minio` installed in the same namespace.
+- Two ReadWriteMany PersistentVolumeClaims for process models and templates (`processModels.persistence.existingClaim`, `templates.persistence.existingClaim`). The worker charts mount the same claims.
+- An ingress controller. The defaults target the AWS Load Balancer Controller (`ingressClassName: alb`).
+
+## Persistence
+
+| Mount | Values | Shared with |
+|-------|--------|-------------|
+| `/app/process_models` | `processModels.persistence.*` | celery-worker, nats-consumer, notification-worker |
+| `/app/templates` | `templates.persistence.*` | the same workers |
+
+Both use pre-created claims; the chart never provisions storage. Use `subPath` to give a release its own directory on a shared volume.
+
+## Ingress
+
+With `ingress.enabled=true` the API is exposed on the path in `ingress.path` (default `/api/*`). The nginx sidecar removes the `/api` prefix before the request reaches the API. The backend also serves its own OAuth callback under `/v1.0/*`.
+
+{{ template "m8flow.values" . }}
+
+{{ template "m8flow.footer" . }}
