@@ -2,7 +2,7 @@
 # helm-docs, kubeconform and yq on PATH (see CONTRIBUTING.md).
 #
 #   make check            everything CI runs on a pull request
-#   make docs             regenerate every chart README from values.yaml
+#   make docs             regenerate chart READMEs and the deploy guide's version list
 #   make lint             ct lint against develop (changed charts, version bump)
 #   make template         render every chart and validate with kubeconform
 #   make package          package every chart into .release-packages/
@@ -24,6 +24,7 @@ deps:
 
 docs:
 	helm-docs --chart-search-root charts $(HELM_DOCS_TEMPLATES)
+	python3 scripts/update-deploy-guide.py
 
 docs-check: docs
 	@test -z "$$(git status --porcelain -- charts)" || { git status --short -- charts; echo "READMEs changed: commit them"; exit 1; }

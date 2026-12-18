@@ -1,6 +1,6 @@
 # m8flow-mcp-server-service
 
-![Version: 1.2.1](https://img.shields.io/badge/Version-1.2.1-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 2.0.0](https://img.shields.io/badge/AppVersion-2.0.0-informational?style=flat-square)
+![Version: 1.2.2](https://img.shields.io/badge/Version-1.2.2-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 2.0.0](https://img.shields.io/badge/AppVersion-2.0.0-informational?style=flat-square)
 
 m8flow's Model Context Protocol (MCP) server. It exposes m8flow's REST API and process execution as MCP tools over HTTP, so AI agents can call them. Requests are authenticated against `m8flow-iam` (Keycloak).
 
@@ -10,7 +10,7 @@ Charts are published as OCI artifacts to GitHub Container Registry. No `helm rep
 
 ```console
 helm install m8flow-mcp-server-service oci://ghcr.io/aot-technologies/charts/m8flow-mcp-server-service \
-  --version 1.2.1 \
+  --version 1.2.2 \
   --namespace <namespace> \
   --values values.yaml
 ```
@@ -18,8 +18,8 @@ helm install m8flow-mcp-server-service oci://ghcr.io/aot-technologies/charts/m8f
 Look at the chart before installing it:
 
 ```console
-helm show readme oci://ghcr.io/aot-technologies/charts/m8flow-mcp-server-service --version 1.2.1
-helm show values oci://ghcr.io/aot-technologies/charts/m8flow-mcp-server-service --version 1.2.1
+helm show readme oci://ghcr.io/aot-technologies/charts/m8flow-mcp-server-service --version 1.2.2
+helm show values oci://ghcr.io/aot-technologies/charts/m8flow-mcp-server-service --version 1.2.2
 ```
 
 Upgrade or remove it:
@@ -32,7 +32,7 @@ helm uninstall m8flow-mcp-server-service -n <namespace>
 Charts are signed with [cosign](https://docs.sigstore.dev/) (keyless). To verify one before you use it:
 
 ```console
-cosign verify ghcr.io/aot-technologies/charts/m8flow-mcp-server-service:1.2.1 \
+cosign verify ghcr.io/aot-technologies/charts/m8flow-mcp-server-service:1.2.2 \
   --certificate-identity-regexp '^https://github.com/AOT-Technologies/m8flow-charts/\.github/workflows/release\.yaml@refs/heads/main$' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
@@ -47,7 +47,7 @@ Kubernetes: `>=1.25.0-0`
 
 ## Required values
 
-The chart refuses to render until these are set:
+The chart refuses to render until these are set, unless `existingSecret` names a Secret you created with the keys `CLIENT_SECRET` (the `m8flow-backend` Keycloak client's secret) and `M8FLOW_BEARER_TOKEN` (may be empty). That is the recommended way.
 
 | Value | Why |
 |-------|-----|
