@@ -1,4 +1,10 @@
 {{- if .Values.slackAttachments.enabled }}
+{{- if and .Values.slackAttachments.persistence.enabled (not .Values.slackAttachments.persistence.existingClaim) }}
+{{- fail "slackAttachments.persistence.enabled needs slackAttachments.persistence.existingClaim: a Job cannot create its own PersistentVolumeClaim. Set existingClaim, or enabled=false for an emptyDir." }}
+{{- end }}
+{{- if and .Values.slackAttachments.hostAttachments.persistence.enabled (not .Values.slackAttachments.hostAttachments.persistence.existingClaim) }}
+{{- fail "slackAttachments.hostAttachments.persistence.enabled needs slackAttachments.hostAttachments.persistence.existingClaim: a Job cannot create its own PersistentVolumeClaim. Set existingClaim, or enabled=false for an emptyDir." }}
+{{- end }}
 apiVersion: batch/v1
 kind: Job
 metadata:
@@ -115,60 +121,9 @@ spec:
         {{- else if .Values.slackAttachments.hostAttachments.persistence.existingClaim }}
         - name: host-attachments
           persistentVolumeClaim:
-            claimName: {{ printf "%s" (tpl .Values.slackAttachments.persistence.existingClaim .) }}
+            claimName: {{ printf "%s" (tpl .Values.slackAttachments.hostAttachments.persistence.existingClaim .) }}
         {{- end }}          
       {{- if .Values.slackAttachments.extraVolumes }}
       {{- include "common.tplvalues.render" (dict "value" .Values.slackAttachments.extraVolumes "context" $) | nindent 8 }}
       {{- end }}
-  {{- if or (and .Values.slackAttachments.persistence.enabled (not .Values.slackAttachments.persistence.existingClaim)) (and .Values.slackAttachments.hostAttachments.persistence.enabled (not .Values.slackAttachments.hostAttachments.persistence.existingClaim)) }}
-  volumeClaimTemplates:
-    {{- if and .Values.slackAttachments.persistence.enabled (not .Values.slackAttachments.persistence.existingClaim) }}
-    - apiVersion: v1
-      kind: PersistentVolumeClaim
-      metadata:
-        name: slack-attachments
-        {{- if .Values.slackAttachments.persistence.annotations }}
-        annotations: {{- include "common.tplvalues.render" (dict "value" .Values.slackAttachments.persistence.annotations "context" $) | nindent 10 }}
-        {{- end }}
-        {{- if .Values.slackAttachments.persistence.labels }}
-        labels: {{- include "common.tplvalues.render" (dict "value" .Values.slackAttachments.persistence.labels "context" $) | nindent 10 }}
-        {{- end }}
-      spec:
-        accessModes:
-        {{- range .Values.slackAttachments.persistence.accessModes }}
-          - {{ . | quote }}
-        {{- end }}
-        resources:
-          requests:
-            storage: {{ .Values.slackAttachments.persistence.size | quote }}
-        {{- include "common.storage.class" (dict "persistence" .Values.slackAttachments.persistence "global" .Values.global) | nindent 8 }}
-        {{- if .Values.slackAttachments.persistence.selector }}
-        selector: {{- include "common.tplvalues.render" (dict "value" .Values.slackAttachments.persistence.selector "context" $) | nindent 10 }}
-        {{- end -}}
-    {{- end }}
-    {{- if and .Values.slackAttachments.hostAttachments.persistence.enabled (not .Values.slackAttachments.hostAttachments.persistence.existingClaim) }}
-    - apiVersion: v1
-      kind: PersistentVolumeClaim
-      metadata:
-        name: host-attachments
-        {{- if .Values.slackAttachments.hostAttachments.persistence.annotations }}
-        annotations: {{- include "common.tplvalues.render" (dict "value" .Values.slackAttachments.hostAttachments.persistence.annotations "context" $) | nindent 10 }}
-        {{- end }}
-        {{- if .Values.slackAttachments.hostAttachments.persistence.labels }}
-        labels: {{- include "common.tplvalues.render" (dict "value" .Values.slackAttachments.hostAttachments.persistence.labels "context" $) | nindent 10 }}
-        {{- end }}
-      spec:
-        accessModes:
-        {{- range .Values.slackAttachments.hostAttachments.persistence.accessModes }}
-          - {{ . | quote }}
-        {{- end }}
-        resources:
-          requests:
-            storage: {{ .Values.slackAttachments.hostAttachments.persistence.size | quote }}
-        {{- include "common.storage.class" (dict "persistence" .Values.slackAttachments.hostAttachments.persistence "global" .Values.global) | nindent 8 }}
-        {{- if .Values.slackAttachments.hostAttachments.persistence.selector }}
-        selector: {{- include "common.tplvalues.render" (dict "value" .Values.slackAttachments.hostAttachments.persistence.selector "context" $) | nindent 10 }}
-        {{- end -}}
-    {{- end }}
-  {{- end }}      
 {{- end }}

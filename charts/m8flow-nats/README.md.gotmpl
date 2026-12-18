@@ -1,0 +1,30 @@
+{{ template "m8flow.header" . }}
+
+NATS with JetStream: the event and notification bus between m8flow services. The backend publishes events and notifications; `m8flow-nats-consumer` and `m8flow-notification-worker` consume them.
+
+{{ template "m8flow.deprecated" . }}
+
+{{ template "m8flow.install" . }}
+
+{{ template "m8flow.requirements" . }}
+
+## Prerequisites
+
+- A pre-created PersistentVolumeClaim for JetStream storage when `persistence.enabled=true` (`persistence.existingClaim`).
+
+## Credentials
+
+Clients authenticate with the user and password in the release's Secret, or in `auth.existingSecret`. If you set neither, the chart generates a random password on first install and keeps it on later `helm upgrade`s by reading the existing Secret (Helm `lookup`).
+
+`lookup` returns nothing when the chart is rendered without cluster access: `helm template`, `--dry-run`, and GitOps tools such as Argo CD. There the chart generates a **new** password on every render, which disconnects every client. Use `auth.existingSecret` for any environment managed that way.
+
+## Ports
+
+| Port | Purpose |
+|------|---------|
+| 4222 | Client connections |
+| 8222 | HTTP monitoring (read by the designer's NATS page) |
+
+{{ template "m8flow.values" . }}
+
+{{ template "m8flow.footer" . }}

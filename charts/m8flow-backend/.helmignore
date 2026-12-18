@@ -5,6 +5,7 @@
 # Common VCS dirs
 .git/
 .gitignore
+.gitattributes
 .bzr/
 .bzrignore
 .hg/
@@ -21,3 +22,8 @@
 .idea/
 *.tmproj
 .vscode/
+# Repository tooling: CI values, unit tests and the helm-docs template are
+# for developing the chart, not for installing it.
+ci/
+tests/
+README.md.gotmpl

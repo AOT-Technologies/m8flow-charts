@@ -1,4 +1,7 @@
 {{- if .Values.templateSync.enabled }}
+{{- if and .Values.templateSync.persistence.enabled (not .Values.templateSync.persistence.existingClaim) }}
+{{- fail "templateSync.persistence.enabled needs templateSync.persistence.existingClaim: a Job cannot create its own PersistentVolumeClaim. Set existingClaim, or persistence.enabled=false for an emptyDir." }}
+{{- end }}
 apiVersion: batch/v1
 kind: Job
 metadata:
@@ -113,30 +116,4 @@ spec:
       {{- if .Values.templateSync.extraVolumes }}
       {{- include "common.tplvalues.render" (dict "value" .Values.templateSync.extraVolumes "context" $) | nindent 8 }}
       {{- end }}
-  {{- if .Values.templateSync.persistence.enabled }}
-  volumeClaimTemplates:
-    {{- if and .Values.templateSync.persistence.enabled (not .Values.templateSync.persistence.existingClaim) }}  
-    - apiVersion: v1
-      kind: PersistentVolumeClaim
-      metadata:
-        name: minio-templates
-        labels: {{- include "common.labels.matchLabels" ( dict "customLabels" .Values.commonLabels "context" $ ) | nindent 10 }}
-          app.kubernetes.io/component: m8flow-minio
-        {{- if .Values.templateSync.persistence.annotations }}
-        annotations: {{- toYaml .Values.templateSync.persistence.annotations | nindent 10 }}
-        {{- end }}
-      spec:
-        storageClassName: {{ .Values.templateSync.persistence.storageClass }}
-        accessModes:
-        {{- range .Values.templateSync.persistence.accessModes }}
-          - {{ . | quote }}
-        {{- end }}
-        resources:
-          requests:
-            storage: {{ .Values.templateSync.persistence.size | quote }}
-        {{- if .Values.templateSync.persistence.selector }}
-        selector: {{- include "common.tplvalues.render" ( dict "value" .Values.templateSync.persistence.selector "context" $) | nindent 10 }}
-        {{- end }}
-  {{- end }}
-  {{- end }}      
 {{- end }}

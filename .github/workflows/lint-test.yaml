@@ -1,0 +1,114 @@
+name: Lint and test charts
+
+# Runs on every pull request to develop or main, and on every push to develop.
+# Nothing here publishes; releases happen only from main (release.yaml).
+on:
+  pull_request:
+    branches: [develop, main]
+  push:
+    branches: [develop]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lint-test-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  HELM_VERSION: v4.3.3
+  KUBERNETES_VERSION: 1.36.0
+  KUBECONFORM_VERSION: v0.8.0
+  KUBECONFORM_SHA256: 9bc2bffbf71f261128533edaf912153948b7ff238f9a531ae6d34466ec287883
+  HELM_DOCS_VERSION: 1.16.1
+  HELM_DOCS_SHA256: cb5c16ef31b591c4cfe9c11ff164ec4df9edb9f62c479bfac32749a6af496f8a
+
+jobs:
+  lint:
+    name: ct lint
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Helm
+        uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with:
+          version: ${{ env.HELM_VERSION }}
+
+      - name: Set up chart-testing
+        uses: helm/chart-testing-action@720270857a28afd41e2426521a7801db09e9b510 # v2.9.0
+        with:
+          lint_config: lintconf.yaml
+
+      # Pull requests: lint the changed charts and require a version bump
+      # against the base branch. Pushes to develop: lint everything.
+      - name: Lint
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          if [[ -n "$BASE_REF" ]]; then
+            ct lint --config ct.yaml --target-branch "$BASE_REF"
+          else
+            ct lint --config ct.yaml --all --check-version-increment=false
+          fi
+
+  template:
+    name: Render and validate manifests
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Helm
+        uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with:
+          version: ${{ env.HELM_VERSION }}
+
+      - name: Install kubeconform
+        run: |
+          curl -fsSLo kubeconform.tar.gz \
+            "https://github.com/yannh/kubeconform/releases/download/${KUBECONFORM_VERSION}/kubeconform-linux-amd64.tar.gz"
+          echo "${KUBECONFORM_SHA256}  kubeconform.tar.gz" | sha256sum --check --strict
+          tar -xzf kubeconform.tar.gz kubeconform
+          sudo install -m 0755 kubeconform /usr/local/bin/kubeconform
+          rm kubeconform kubeconform.tar.gz
+
+      - name: helm template | kubeconform
+        run: scripts/validate-templates.sh
+
+  docs:
+    name: README is up to date
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install helm-docs
+        run: |
+          curl -fsSLo helm-docs.tar.gz \
+            "https://github.com/norwoodj/helm-docs/releases/download/v${HELM_DOCS_VERSION}/helm-docs_${HELM_DOCS_VERSION}_Linux_x86_64.tar.gz"
+          echo "${HELM_DOCS_SHA256}  helm-docs.tar.gz" | sha256sum --check --strict
+          tar -xzf helm-docs.tar.gz helm-docs
+          sudo install -m 0755 helm-docs /usr/local/bin/helm-docs
+          rm helm-docs helm-docs.tar.gz
+
+      - name: Regenerate chart READMEs
+        run: make docs
+
+      - name: Fail if any README changed
+        run: |
+          if [[ -n "$(git status --porcelain -- charts)" ]]; then
+            git status --short -- charts
+            git diff -- charts
+            echo "::error::Chart READMEs are out of date. Run 'make docs' and commit the result."
+            exit 1
+          fi

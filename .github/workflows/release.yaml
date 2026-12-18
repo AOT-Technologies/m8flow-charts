@@ -1,0 +1,74 @@
+name: Release charts
+
+# Publishes charts to oci://ghcr.io/aot-technologies/charts when they reach
+# main. Every chart whose Chart.yaml version is not in the registry yet is
+# packaged at exactly that version, pushed, signed with cosign (keyless, this
+# workflow's identity) and given a GitHub Release with the .tgz attached.
+# Versions already in the registry are never pushed again.
+#
+# The cosign identity is this file on refs/heads/main. Renaming the file or
+# publishing from another branch changes it, and the verify command in the
+# chart READMEs must change with it.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "charts/**"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Only report what would be published"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-charts
+  cancel-in-progress: false
+
+env:
+  HELM_VERSION: v4.3.3
+
+jobs:
+  release:
+    name: Package, push and sign
+    runs-on: ubuntu-24.04
+    # Releases come from main only, whatever triggered the run.
+    if: github.ref == 'refs/heads/main'
+    permissions:
+      contents: write   # GitHub Releases and their tags
+      packages: write   # push to ghcr.io
+      id-token: write   # cosign keyless signing (Sigstore OIDC)
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Helm
+        uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with:
+          version: ${{ env.HELM_VERSION }}
+
+      - name: Install cosign
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+
+      - name: Log in to GHCR
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GHCR_USER: ${{ github.actor }}
+        run: |
+          echo "$GHCR_TOKEN" | helm registry login ghcr.io --username "$GHCR_USER" --password-stdin
+          echo "$GHCR_TOKEN" | cosign login ghcr.io --username "$GHCR_USER" --password-stdin
+
+      - name: Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DRY_RUN: ${{ inputs.dry_run && '1' || '0' }}
+        run: scripts/release.sh
+
+      - name: Log out of GHCR
+        if: always()
+        run: helm registry logout ghcr.io || true

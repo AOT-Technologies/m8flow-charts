@@ -1,12 +1,40 @@
 apiVersion: v2
 name: m8flow-mcp-server-service
 description: Standalone Model Context Protocol (MCP) server for m8flow that exposes platform REST API endpoints and process execution capabilities as structured MCP tools over HTTP for AI agents.
-version: 1.2.0
 type: application
-appVersion: "v1.0.0"
+version: 1.2.1
+appVersion: 2.0.0
+kubeVersion: '>=1.25.0-0'
+home: https://github.com/AOT-Technologies/m8flow
+icon: https://raw.githubusercontent.com/AOT-Technologies/m8flow/main/docs/images/m8flow-logo.png
+sources:
+  - https://github.com/AOT-Technologies/m8flow-charts
+  - https://github.com/AOT-Technologies/m8flow
+keywords:
+  - m8flow
+  - mcp
+  - ai
+maintainers:
+  - name: AOT Technologies DevOps
+    url: https://github.com/AOT-Technologies/m8flow-charts
 dependencies:
-- name: common
-  repository: oci://registry-1.docker.io/m8flow
-  tags:
-  - m8flow-common
-  version: 1.0.0
+  - name: common
+    repository: file://../common
+    tags:
+      - m8flow-common
+    version: 1.0.1
+annotations:
+  org.opencontainers.image.source: https://github.com/AOT-Technologies/m8flow-charts
+  org.opencontainers.image.licenses: Apache-2.0
+  artifacthub.io/license: Apache-2.0
+  artifacthub.io/changes: |
+    - kind: changed
+      description: "The common library chart is bundled from this repository (file://../common) instead of oci://registry-1.docker.io/m8flow."
+    - kind: added
+      description: "Chart metadata: home, sources, maintainers, kubeVersion and OCI annotations."
+    - kind: changed
+      description: "image.tag defaults to the chart appVersion instead of latest."
+    - kind: added
+      description: "README generated with helm-docs: install from oci://ghcr.io/aot-technologies/charts, required values, and a description for every value."
+    - kind: removed
+      description: "Values no template read, so setting them had no effect: maxSizePayload, configuration, ExtraContainer, selector."

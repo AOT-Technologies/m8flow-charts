@@ -1,0 +1,14 @@
+# chart-testing (ct) configuration. Used by `make lint` and by CI.
+# Reference: https://github.com/helm/chart-testing/blob/main/doc/ct_lint.md
+remote: origin
+target-branch: main          # CI passes --target-branch with the PR's base branch
+chart-dirs:
+  - charts
+# Every changed chart must bump `version` in Chart.yaml. A published version
+# is immutable, so this is what makes "one version, one artifact" hold.
+check-version-increment: true
+validate-chart-schema: true
+validate-yaml: true
+# Maintainers are a team, not GitHub users, so there is nothing to validate.
+validate-maintainers: false
+helm-extra-args: --timeout 600s

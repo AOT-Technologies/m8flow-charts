@@ -1,0 +1,4 @@
+# Normalise line endings: charts and scripts must stay LF on every OS.
+* text=auto eol=lf
+*.tgz binary
+*.png binary

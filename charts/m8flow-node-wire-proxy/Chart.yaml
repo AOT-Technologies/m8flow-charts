@@ -1,7 +1,30 @@
 apiVersion: v2
 name: m8flow-node-wire-proxy
 description: m8flow's connector proxy on the node-wire runtime (next-gen's default). The backend calls it for Service Task connectors (HTTP, GitHub, n8n, SMTP, Slack, Salesforce, Stripe, Postgres).
-icon: "https://raw.githubusercontent.com/AOT-Technologies/m8flow/refs/heads/main/docs/images/m8flow_logo.png"
 type: application
-version: 1.0.1
-appVersion: "next-gen"
+version: 1.0.2
+appVersion: 2.0.0
+kubeVersion: '>=1.25.0-0'
+home: https://github.com/AOT-Technologies/m8flow
+icon: https://raw.githubusercontent.com/AOT-Technologies/m8flow/main/docs/images/m8flow-logo.png
+sources:
+  - https://github.com/AOT-Technologies/m8flow-charts
+  - https://github.com/AOT-Technologies/m8flow
+keywords:
+  - m8flow
+  - connector
+  - node-wire
+maintainers:
+  - name: AOT Technologies DevOps
+    url: https://github.com/AOT-Technologies/m8flow-charts
+annotations:
+  org.opencontainers.image.source: https://github.com/AOT-Technologies/m8flow-charts
+  org.opencontainers.image.licenses: Apache-2.0
+  artifacthub.io/license: Apache-2.0
+  artifacthub.io/changes: |
+    - kind: added
+      description: "Chart metadata: home, sources, maintainers, kubeVersion and OCI annotations."
+    - kind: added
+      description: ".helmignore."
+    - kind: added
+      description: "README generated with helm-docs: install from oci://ghcr.io/aot-technologies/charts, required values, and a description for every value."

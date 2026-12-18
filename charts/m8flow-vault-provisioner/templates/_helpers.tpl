@@ -62,15 +62,6 @@ Create the name of the service account to use
 {{- end }}
 
 {{/*
-Return true if a configmap object should be created
-*/}}
-{{- define "m8flow-vault-provisioner.createConfigmap" -}}
-{{- if and .Values.configuration (not .Values.existingConfigmap) }}
-    {{- true -}}
-{{- end -}}
-{{- end -}}
-
-{{/*
     Return the proper m8flow-vault-provisioner image name
 */}}
 {{- define "m8flow-vault-provisioner.image" -}}

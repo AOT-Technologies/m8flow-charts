@@ -1,0 +1,11 @@
+{{ template "m8flow.header" . }}
+
+{{ template "m8flow.install" . }}
+
+## What it provides
+
+Shared named templates (`common.names.*`, `common.labels.*`, `common.images.*`, `common.tplvalues.*` and others) used by the m8flow application charts. It is a library chart: it renders nothing on its own and is bundled into each chart that depends on it (`file://../common`), so you never install it directly.
+
+The templates are derived from the Bitnami common chart 2.31.3 (Apache-2.0). Each file keeps a header naming its upstream source; see [NOTICE](NOTICE).
+
+{{ template "m8flow.footer" . }}

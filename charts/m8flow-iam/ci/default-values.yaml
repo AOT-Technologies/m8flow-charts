@@ -1,0 +1,8 @@
+# Minimal values for CI (ct lint/install, helm template + kubeconform).
+# Placeholders only: never real hosts, tags or credentials.
+image:
+  tag: 0.0.0-ci
+externalDatabase:
+  host: postgres.ci.svc.cluster.local
+  user: ci
+  password: ci-not-a-secret

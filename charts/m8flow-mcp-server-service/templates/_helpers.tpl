@@ -62,27 +62,12 @@ Create the name of the service account to use
 {{- end }}
 
 {{/*
-Return true if a configmap object should be created
-*/}}
-{{- define "m8flow-mcp-server-service.createConfigmap" -}}
-{{- if and .Values.configuration (not .Values.existingConfigmap) }}
-    {{- true -}}
-{{- end -}}
-{{- end -}}
-
-{{/*
     Return the proper m8flow-mcp-server-service image name
 */}}
 {{- define "m8flow-mcp-server-service.image" -}}
-{{ include "common.images.image" (dict "imageRoot" .Values.image "global" .Values.global) }}
+{{ include "common.images.image" (dict "imageRoot" .Values.image "global" .Values.global "chart" .Chart) }}
 {{- end -}}
 
-{{/*
-Return the proper m8flow-mcp-server-service side car nginx image name
-*/}}
-{{- define "m8flow-mcp-server-service.nginx.image" -}}
-{{ include "common.images.image" (dict "imageRoot" .Values.ExtraContainer.image "global" .Values.global) }}
-{{- end -}}
 {{/*
 Return the proper Docker Image Registry Secret Names
 */}}

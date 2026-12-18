@@ -1,0 +1,17 @@
+{{ template "m8flow.header" . }}
+
+In-cluster Redis: the Celery broker for `m8flow-celery-worker` and `m8flow-celery-beat`, and a cache for the backend. It runs as a StatefulSet.
+
+{{ template "m8flow.deprecated" . }}
+
+{{ template "m8flow.install" . }}
+
+{{ template "m8flow.requirements" . }}
+
+## Prerequisites
+
+- A PersistentVolumeClaim or a default StorageClass when `persistence.enabled=true`.
+
+{{ template "m8flow.values" . }}
+
+{{ template "m8flow.footer" . }}

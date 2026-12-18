@@ -1,0 +1,28 @@
+{{ template "m8flow.header" . }}
+
+S3-compatible object storage for m8flow (process models, templates and attachments), running MinIO as a StatefulSet.
+
+The image is `docker.io/m8flow/minio`, MinIO `RELEASE.2025-01-20T14-49-07Z` rebuilt from the upstream source tag. MinIO no longer publishes images or binaries, so `docker.io/minio/minio` cannot be pulled.
+
+{{ template "m8flow.deprecated" . }}
+
+{{ template "m8flow.install" . }}
+
+{{ template "m8flow.requirements" . }}
+
+## Prerequisites
+
+- A PersistentVolumeClaim for the data, or a default StorageClass (`persistence.*`).
+- The admin credentials (`auth.AdminUsername`, `auth.AdminPassword`). Pass them at install time from your secret store, never from a committed values file.
+
+## Bucket initialisation
+
+The `mcInitJob` hook runs on install and before every upgrade. It uses `mc` (`docker.io/m8flow/mc`) to create the `m8flow-process-models` and `m8flow-templates` buckets if they don't exist. It never deletes data.
+
+## Sync jobs
+
+Five optional hook Jobs copy data between MinIO and the cluster: `templateSync`, `processModelsSync`, `fetchUpstream`, `slackAttachments` and `smtpAttachments`. All are **disabled by default**. A Job cannot create its own PersistentVolumeClaim, so with `persistence.enabled=true` each one needs `persistence.existingClaim`; the chart fails with a clear message otherwise.
+
+{{ template "m8flow.values" . }}
+
+{{ template "m8flow.footer" . }}

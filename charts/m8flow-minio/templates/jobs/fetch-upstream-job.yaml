@@ -1,4 +1,7 @@
 {{- if .Values.fetchUpstream.enabled }}
+{{- if and .Values.fetchUpstream.persistence.enabled (not .Values.fetchUpstream.persistence.existingClaim) }}
+{{- fail "fetchUpstream.persistence.enabled needs fetchUpstream.persistence.existingClaim: a Job cannot create its own PersistentVolumeClaim. Set existingClaim, or persistence.enabled=false for an emptyDir." }}
+{{- end }}
 apiVersion: batch/v1
 kind: Job
 metadata:
@@ -101,30 +104,4 @@ spec:
       {{- if .Values.fetchUpstream.extraVolumes }}
       {{- include "common.tplvalues.render" (dict "value" .Values.fetchUpstream.extraVolumes "context" $) | nindent 8 }}
       {{- end }}
-  {{- if .Values.fetchUpstream.persistence.enabled }}
-  volumeClaimTemplates:
-    {{- if and .Values.fetchUpstream.persistence.enabled (not .Values.fetchUpstream.persistence.existingClaim) }}  
-    - apiVersion: v1
-      kind: PersistentVolumeClaim
-      metadata:
-        name: workspace
-        labels: {{- include "common.labels.matchLabels" ( dict "customLabels" .Values.commonLabels "context" $ ) | nindent 10 }}
-          app.kubernetes.io/component: m8flow-minio
-        {{- if .Values.fetchUpstream.persistence.annotations }}
-        annotations: {{- toYaml .Values.fetchUpstream.persistence.annotations | nindent 10 }}
-        {{- end }}
-      spec:
-        storageClassName: {{ .Values.fetchUpstream.persistence.storageClass }}
-        accessModes:
-        {{- range .Values.fetchUpstream.persistence.accessModes }}
-          - {{ . | quote }}
-        {{- end }}
-        resources:
-          requests:
-            storage: {{ .Values.fetchUpstream.persistence.size | quote }}
-        {{- if .Values.fetchUpstream.persistence.selector }}
-        selector: {{- include "common.tplvalues.render" ( dict "value" .Values.fetchUpstream.persistence.selector "context" $) | nindent 10 }}
-        {{- end }}
-  {{- end }}
-  {{- end }}      
 {{- end }}

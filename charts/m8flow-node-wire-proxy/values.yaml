@@ -1,51 +1,97 @@
+# replicaCount -- Number of pod replicas
+
 replicaCount: 1
 
 image:
+  # image.registry -- Image registry
+
   registry: docker.io
+  # image.repository -- Image repository
+
   repository: m8flow/m8flow-node-wire-proxy
   # Required: a released tag (X.Y.Z-rc).
+  # image.tag -- Required. A released m8flow-node-wire-proxy tag
+
   tag: ""
   # Release tags are immutable in ECR.
+  # image.pullPolicy -- Image pull policy
+
   pullPolicy: IfNotPresent
 
 # Secret holding M8FLOW_CONNECTOR_PROXY_API_KEY, the key the backend sends as
 # X-M8FLOW-Connector-Proxy-Key. Required: the proxy refuses to start without
 # it, so /v1 is never an open outbound HTTP relay. The backend must have the
 # same value (m8flow-deployment/scripts/m8flow-app-secrets.py builds both).
+# existingSecret -- Required. Secret holding the connector API key. The backend must send the same key
+
 existingSecret: ""
+# apiKeySecretKey -- Key in `existingSecret` that holds the API key
+
 apiKeySecretKey: M8FLOW_CONNECTOR_PROXY_API_KEY
 
 # Port the proxy listens on; the backend's M8FLOW_BACKEND_CONNECTOR_PROXY_URL
 # points at http://<release>:<port>.
+# port -- Listen port (`CONNECTOR_PROXY_PORT`)
+
 port: 6844
 
 # Connectors this proxy will run (NW_ALLOWED_CONNECTORS).
+# allowedConnectors -- Connectors the proxy will run (`NW_ALLOWED_CONNECTORS`)
+
 allowedConnectors: "http_generic,m8flow_github,m8flow_n8n,m8flow_smtp,m8flow_slack,m8flow_salesforce,m8flow_stripe,m8flow_postgres"
 # Uvicorn workers (UVICORN_WORKERS) and per-call timeout in seconds (NW_TIMEOUT).
+# workers -- Uvicorn worker processes (`UVICORN_WORKERS`)
+
 workers: 2
+# timeoutSeconds -- Connector call timeout, in seconds (`NW_TIMEOUT`)
+
 timeoutSeconds: 30
 
 # Extra environment variables, as name: value.
+# extraEnv -- Extra environment variables, as a map of name to value
+
 extraEnv: {}
 
 resources:
   requests:
+    # resources.requests.cpu -- CPU request
+
     cpu: 100m
+    # resources.requests.memory -- Memory request
+
     memory: 256Mi
   limits:
+    # resources.limits.cpu -- CPU limit
+
     cpu: 500m
+    # resources.limits.memory -- Memory limit
+
     memory: 512Mi
 
 # The image runs as root; it needs no Linux capabilities (port > 1024).
 containerSecurityContext:
+  # containerSecurityContext.allowPrivilegeEscalation -- Allow privilege escalation
+
   allowPrivilegeEscalation: false
   capabilities:
+    # containerSecurityContext.capabilities.drop -- Linux capabilities to drop
+
     drop: ["ALL"]
 
 service:
+  # service.type -- Service type
+
   type: ClusterIP
 
+# nodeSelector -- Node labels the pods must be scheduled on
+
 nodeSelector: {}
+# tolerations -- Tolerations for the pods
+
 tolerations: []
+# affinity -- Affinity rules for the pods
+
 affinity: {}
+# podAnnotations -- Annotations for the pods
+
 podAnnotations: {}
