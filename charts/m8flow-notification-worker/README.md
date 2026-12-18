@@ -1,6 +1,6 @@
 # m8flow-notification-worker
 
-![Version: 2.0.2](https://img.shields.io/badge/Version-2.0.2-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 2.0.0](https://img.shields.io/badge/AppVersion-2.0.0-informational?style=flat-square)
+![Version: 2.0.3](https://img.shields.io/badge/Version-2.0.3-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 2.0.0](https://img.shields.io/badge/AppVersion-2.0.0-informational?style=flat-square)
 
 Sends the notifications the m8flow backend publishes to NATS JetStream (`m8flow.notifications.>`). It runs `m8flow-nats-consumer/notification_worker.py` from the `m8flow-backend` image, inside the backend's Flask app, so it needs the backend's settings, Secret and volumes.
 
@@ -9,8 +9,8 @@ Sends the notifications the m8flow backend publishes to NATS JetStream (`m8flow.
 Charts are published as OCI artifacts to GitHub Container Registry. No `helm repo add` is needed.
 
 ```console
-helm install m8flow-notification-worker oci://ghcr.io/aot-technologies/charts/m8flow-notification-worker \
-  --version 2.0.2 \
+helm install m8flow-notification-worker oci://ghcr.io/aot-technologies/m8flow-charts/m8flow-notification-worker \
+  --version 2.0.3 \
   --namespace <namespace> \
   --values values.yaml
 ```
@@ -18,21 +18,21 @@ helm install m8flow-notification-worker oci://ghcr.io/aot-technologies/charts/m8
 Look at the chart before installing it:
 
 ```console
-helm show readme oci://ghcr.io/aot-technologies/charts/m8flow-notification-worker --version 2.0.2
-helm show values oci://ghcr.io/aot-technologies/charts/m8flow-notification-worker --version 2.0.2
+helm show readme oci://ghcr.io/aot-technologies/m8flow-charts/m8flow-notification-worker --version 2.0.3
+helm show values oci://ghcr.io/aot-technologies/m8flow-charts/m8flow-notification-worker --version 2.0.3
 ```
 
 Upgrade or remove it:
 
 ```console
-helm upgrade m8flow-notification-worker oci://ghcr.io/aot-technologies/charts/m8flow-notification-worker --version <new-version> -n <namespace> -f values.yaml
+helm upgrade m8flow-notification-worker oci://ghcr.io/aot-technologies/m8flow-charts/m8flow-notification-worker --version <new-version> -n <namespace> -f values.yaml
 helm uninstall m8flow-notification-worker -n <namespace>
 ```
 
 Charts are signed with [cosign](https://docs.sigstore.dev/) (keyless). To verify one before you use it:
 
 ```console
-cosign verify ghcr.io/aot-technologies/charts/m8flow-notification-worker:2.0.2 \
+cosign verify ghcr.io/aot-technologies/m8flow-charts/m8flow-notification-worker:2.0.3 \
   --certificate-identity-regexp '^https://github.com/AOT-Technologies/m8flow-charts/\.github/workflows/release\.yaml@refs/heads/main$' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
@@ -43,7 +43,7 @@ Kubernetes: `>=1.25.0-0`
 
 | Repository | Name | Version |
 |------------|------|---------|
-| file://../common | common | 1.0.1 |
+| file://../common | common | 1.0.2 |
 
 ## Required values
 

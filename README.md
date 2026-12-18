@@ -11,7 +11,7 @@ business processes, on Kubernetes.
 The charts are published as signed OCI artifacts to GitHub Container Registry:
 
 ```text
-oci://ghcr.io/aot-technologies/charts/<chart>
+oci://ghcr.io/aot-technologies/m8flow-charts/<chart>
 ```
 
 ## Quick start
@@ -20,9 +20,9 @@ Helm 3.8+ (Helm 4 recommended) installs charts straight from the registry; no
 `helm repo add` is needed.
 
 ```console
-helm show values oci://ghcr.io/aot-technologies/charts/m8flow-backend --version 2.0.3 > values.yaml
+helm show values oci://ghcr.io/aot-technologies/m8flow-charts/m8flow-backend --version 2.0.3 > values.yaml
 # edit values.yaml: every chart README lists the values you must set
-helm install m8flow-backend oci://ghcr.io/aot-technologies/charts/m8flow-backend \
+helm install m8flow-backend oci://ghcr.io/aot-technologies/m8flow-charts/m8flow-backend \
   --version 2.0.3 --namespace m8flow --create-namespace -f values.yaml
 ```
 
@@ -87,7 +87,7 @@ The next-gen charts do not fit the 1.0.x application: they expect
 ## Upgrading
 
 ```console
-helm upgrade <release> oci://ghcr.io/aot-technologies/charts/<chart> --version <new> -n <namespace> -f values.yaml
+helm upgrade <release> oci://ghcr.io/aot-technologies/m8flow-charts/<chart> --version <new> -n <namespace> -f values.yaml
 ```
 
 - Read the chart's `artifacthub.io/changes` (in `helm show chart`) or its
@@ -113,7 +113,7 @@ metadata:
 stringData:
   type: helm
   name: m8flow-charts
-  url: ghcr.io/aot-technologies/charts
+  url: ghcr.io/aot-technologies/m8flow-charts
   enableOCI: "true"
 ```
 
@@ -122,7 +122,7 @@ Then point an `Application` at a chart and version:
 ```yaml
 spec:
   source:
-    repoURL: ghcr.io/aot-technologies/charts
+    repoURL: ghcr.io/aot-technologies/m8flow-charts
     chart: m8flow-backend
     targetRevision: 2.0.3
     helm:
@@ -140,7 +140,7 @@ Every published chart is signed by this repository's release workflow with
 [cosign](https://docs.sigstore.dev/) keyless signing:
 
 ```console
-cosign verify ghcr.io/aot-technologies/charts/m8flow-backend:2.0.3 \
+cosign verify ghcr.io/aot-technologies/m8flow-charts/m8flow-backend:2.0.3 \
   --certificate-identity-regexp '^https://github.com/AOT-Technologies/m8flow-charts/\.github/workflows/release\.yaml@refs/heads/main$' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```

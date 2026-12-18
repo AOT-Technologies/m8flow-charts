@@ -1,6 +1,6 @@
 # m8flow-mcp-server-service
 
-![Version: 1.2.2](https://img.shields.io/badge/Version-1.2.2-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 2.0.0](https://img.shields.io/badge/AppVersion-2.0.0-informational?style=flat-square)
+![Version: 1.2.3](https://img.shields.io/badge/Version-1.2.3-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 2.0.0](https://img.shields.io/badge/AppVersion-2.0.0-informational?style=flat-square)
 
 m8flow's Model Context Protocol (MCP) server. It exposes m8flow's REST API and process execution as MCP tools over HTTP, so AI agents can call them. Requests are authenticated against `m8flow-iam` (Keycloak).
 
@@ -9,8 +9,8 @@ m8flow's Model Context Protocol (MCP) server. It exposes m8flow's REST API and p
 Charts are published as OCI artifacts to GitHub Container Registry. No `helm repo add` is needed.
 
 ```console
-helm install m8flow-mcp-server-service oci://ghcr.io/aot-technologies/charts/m8flow-mcp-server-service \
-  --version 1.2.2 \
+helm install m8flow-mcp-server-service oci://ghcr.io/aot-technologies/m8flow-charts/m8flow-mcp-server-service \
+  --version 1.2.3 \
   --namespace <namespace> \
   --values values.yaml
 ```
@@ -18,21 +18,21 @@ helm install m8flow-mcp-server-service oci://ghcr.io/aot-technologies/charts/m8f
 Look at the chart before installing it:
 
 ```console
-helm show readme oci://ghcr.io/aot-technologies/charts/m8flow-mcp-server-service --version 1.2.2
-helm show values oci://ghcr.io/aot-technologies/charts/m8flow-mcp-server-service --version 1.2.2
+helm show readme oci://ghcr.io/aot-technologies/m8flow-charts/m8flow-mcp-server-service --version 1.2.3
+helm show values oci://ghcr.io/aot-technologies/m8flow-charts/m8flow-mcp-server-service --version 1.2.3
 ```
 
 Upgrade or remove it:
 
 ```console
-helm upgrade m8flow-mcp-server-service oci://ghcr.io/aot-technologies/charts/m8flow-mcp-server-service --version <new-version> -n <namespace> -f values.yaml
+helm upgrade m8flow-mcp-server-service oci://ghcr.io/aot-technologies/m8flow-charts/m8flow-mcp-server-service --version <new-version> -n <namespace> -f values.yaml
 helm uninstall m8flow-mcp-server-service -n <namespace>
 ```
 
 Charts are signed with [cosign](https://docs.sigstore.dev/) (keyless). To verify one before you use it:
 
 ```console
-cosign verify ghcr.io/aot-technologies/charts/m8flow-mcp-server-service:1.2.2 \
+cosign verify ghcr.io/aot-technologies/m8flow-charts/m8flow-mcp-server-service:1.2.3 \
   --certificate-identity-regexp '^https://github.com/AOT-Technologies/m8flow-charts/\.github/workflows/release\.yaml@refs/heads/main$' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
@@ -43,7 +43,7 @@ Kubernetes: `>=1.25.0-0`
 
 | Repository | Name | Version |
 |------------|------|---------|
-| file://../common | common | 1.0.1 |
+| file://../common | common | 1.0.2 |
 
 ## Required values
 

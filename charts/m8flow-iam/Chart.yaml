@@ -2,7 +2,7 @@ apiVersion: v2
 name: m8flow-iam
 description: Identity and Access Management (IAM) service based on Keycloak 26, providing Single Sign-On (SSO), realm authentication, multi-tenancy organization support, and RBAC authorization for m8flow.
 type: application
-version: 1.1.4
+version: 1.1.5
 appVersion: 2.0.0
 kubeVersion: '>=1.25.0-0'
 home: https://github.com/AOT-Technologies/m8flow
@@ -21,19 +21,11 @@ maintainers:
 dependencies:
   - name: common
     repository: file://../common
-    version: 1.0.1
+    version: 1.0.2
 annotations:
   org.opencontainers.image.source: https://github.com/AOT-Technologies/m8flow-charts
   org.opencontainers.image.licenses: Apache-2.0
   artifacthub.io/license: Apache-2.0
   artifacthub.io/changes: |
     - kind: changed
-      description: "The common library chart is bundled from this repository (file://../common) instead of oci://registry-1.docker.io/m8flow."
-    - kind: added
-      description: "Chart metadata: home, sources, maintainers, kubeVersion and OCI annotations."
-    - kind: added
-      description: "README generated with helm-docs: install from oci://ghcr.io/aot-technologies/charts, required values, and a description for every value."
-    - kind: removed
-      description: "Values no template read, so setting them had no effect: configuration, existingConfigmap."
-    - kind: fixed
-      description: "README: with auth.existingSecret the database values are not required, and the keys that Secret must hold are listed. The README no longer points at externalDatabase.existingSecret, which the chart does not read."
+      description: "Published at oci://ghcr.io/aot-technologies/m8flow-charts/m8flow-iam. The first release went to oci://ghcr.io/aot-technologies/charts/m8flow-iam, which is retired; use this location."
