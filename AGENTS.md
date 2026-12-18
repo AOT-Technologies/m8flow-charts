@@ -7,7 +7,7 @@ links; this file says what is true and what must not be broken.
 ## What this repository is
 
 Helm charts for [m8flow](https://github.com/AOT-Technologies/m8flow), published
-as signed OCI artifacts to `oci://ghcr.io/aot-technologies/charts`. The
+as signed OCI artifacts to `oci://ghcr.io/aot-technologies/m8flow-charts`. The
 repository is public: anything committed here is world-readable forever.
 
 It is **not**:
@@ -40,7 +40,7 @@ It is **not**:
    chart without a bump, and a published version is never rebuilt.
 2. **Record the change in `artifacthub.io/changes`** (`kind`: added, changed,
    deprecated, removed, fixed, security). If the previous version was
-   published (check: `helm show chart oci://ghcr.io/aot-technologies/charts/<chart> --version <v>`
+   published (check: `helm show chart oci://ghcr.io/aot-technologies/m8flow-charts/<chart> --version <v>`
    succeeds), replace the list. If it was never published, append to it, so
    the first published version's notes cover everything.
 3. **Document every value** in `values.yaml` with a helm-docs comment naming
@@ -187,7 +187,7 @@ change package visibility; those are maintainer actions.
 |----------|--------|
 | What a chart renders | its `templates/`, rendered with `helm template`, not its README |
 | Default values | `values.yaml` |
-| Published versions | `helm show chart oci://ghcr.io/aot-technologies/charts/<chart> --version <v>`, or the GitHub Releases page |
+| Published versions | `helm show chart oci://ghcr.io/aot-technologies/m8flow-charts/<chart> --version <v>`, or the GitHub Releases page |
 | Branch, version and release policy | [CONTRIBUTING.md](CONTRIBUTING.md) |
 | Install procedure | [charts/README.md](charts/README.md) |
 | Security reporting | [SECURITY.md](SECURITY.md) |

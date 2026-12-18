@@ -1,6 +1,6 @@
 # m8flow-node-wire-proxy
 
-![Version: 1.0.2](https://img.shields.io/badge/Version-1.0.2-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 2.0.0](https://img.shields.io/badge/AppVersion-2.0.0-informational?style=flat-square)
+![Version: 1.0.3](https://img.shields.io/badge/Version-1.0.3-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 2.0.0](https://img.shields.io/badge/AppVersion-2.0.0-informational?style=flat-square)
 
 m8flow's connector proxy on the node-wire runtime, the default in next-gen. The backend sends Service Task connector calls to it (HTTP, GitHub, n8n, SMTP, Slack, Salesforce, Stripe, Postgres), usually at `http://m8flow-node-wire-proxy:6844`.
 
@@ -13,8 +13,8 @@ Health: `GET /liveness`, which needs no key, is used for both probes.
 Charts are published as OCI artifacts to GitHub Container Registry. No `helm repo add` is needed.
 
 ```console
-helm install m8flow-node-wire-proxy oci://ghcr.io/aot-technologies/charts/m8flow-node-wire-proxy \
-  --version 1.0.2 \
+helm install m8flow-node-wire-proxy oci://ghcr.io/aot-technologies/m8flow-charts/m8flow-node-wire-proxy \
+  --version 1.0.3 \
   --namespace <namespace> \
   --values values.yaml
 ```
@@ -22,21 +22,21 @@ helm install m8flow-node-wire-proxy oci://ghcr.io/aot-technologies/charts/m8flow
 Look at the chart before installing it:
 
 ```console
-helm show readme oci://ghcr.io/aot-technologies/charts/m8flow-node-wire-proxy --version 1.0.2
-helm show values oci://ghcr.io/aot-technologies/charts/m8flow-node-wire-proxy --version 1.0.2
+helm show readme oci://ghcr.io/aot-technologies/m8flow-charts/m8flow-node-wire-proxy --version 1.0.3
+helm show values oci://ghcr.io/aot-technologies/m8flow-charts/m8flow-node-wire-proxy --version 1.0.3
 ```
 
 Upgrade or remove it:
 
 ```console
-helm upgrade m8flow-node-wire-proxy oci://ghcr.io/aot-technologies/charts/m8flow-node-wire-proxy --version <new-version> -n <namespace> -f values.yaml
+helm upgrade m8flow-node-wire-proxy oci://ghcr.io/aot-technologies/m8flow-charts/m8flow-node-wire-proxy --version <new-version> -n <namespace> -f values.yaml
 helm uninstall m8flow-node-wire-proxy -n <namespace>
 ```
 
 Charts are signed with [cosign](https://docs.sigstore.dev/) (keyless). To verify one before you use it:
 
 ```console
-cosign verify ghcr.io/aot-technologies/charts/m8flow-node-wire-proxy:1.0.2 \
+cosign verify ghcr.io/aot-technologies/m8flow-charts/m8flow-node-wire-proxy:1.0.3 \
   --certificate-identity-regexp '^https://github.com/AOT-Technologies/m8flow-charts/\.github/workflows/release\.yaml@refs/heads/main$' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```

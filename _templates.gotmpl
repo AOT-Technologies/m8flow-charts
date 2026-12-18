@@ -25,7 +25,7 @@ README.md from them. Never edit a chart's README.md by hand.
 Charts are published as OCI artifacts to GitHub Container Registry. No `helm repo add` is needed.
 
 ```console
-helm install {{ .Name }} oci://ghcr.io/aot-technologies/charts/{{ .Name }} \
+helm install {{ .Name }} oci://ghcr.io/aot-technologies/m8flow-charts/{{ .Name }} \
   --version {{ .Version }} \
   --namespace <namespace> \
   --values values.yaml
@@ -34,21 +34,21 @@ helm install {{ .Name }} oci://ghcr.io/aot-technologies/charts/{{ .Name }} \
 Look at the chart before installing it:
 
 ```console
-helm show readme oci://ghcr.io/aot-technologies/charts/{{ .Name }} --version {{ .Version }}
-helm show values oci://ghcr.io/aot-technologies/charts/{{ .Name }} --version {{ .Version }}
+helm show readme oci://ghcr.io/aot-technologies/m8flow-charts/{{ .Name }} --version {{ .Version }}
+helm show values oci://ghcr.io/aot-technologies/m8flow-charts/{{ .Name }} --version {{ .Version }}
 ```
 
 Upgrade or remove it:
 
 ```console
-helm upgrade {{ .Name }} oci://ghcr.io/aot-technologies/charts/{{ .Name }} --version <new-version> -n <namespace> -f values.yaml
+helm upgrade {{ .Name }} oci://ghcr.io/aot-technologies/m8flow-charts/{{ .Name }} --version <new-version> -n <namespace> -f values.yaml
 helm uninstall {{ .Name }} -n <namespace>
 ```
 
 Charts are signed with [cosign](https://docs.sigstore.dev/) (keyless). To verify one before you use it:
 
 ```console
-cosign verify ghcr.io/aot-technologies/charts/{{ .Name }}:{{ .Version }} \
+cosign verify ghcr.io/aot-technologies/m8flow-charts/{{ .Name }}:{{ .Version }} \
   --certificate-identity-regexp '^https://github.com/AOT-Technologies/m8flow-charts/\.github/workflows/release\.yaml@refs/heads/main$' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```

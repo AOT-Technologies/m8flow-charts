@@ -2,7 +2,7 @@ apiVersion: v2
 name: m8flow-redis
 description: In-cluster Redis cache and in-memory data store acting as the Celery task queue broker and caching layer for m8flow backend services.
 type: application
-version: 1.0.1
+version: 1.0.2
 appVersion: 7.4.1
 kubeVersion: '>=1.25.0-0'
 home: https://github.com/AOT-Technologies/m8flow
@@ -22,17 +22,11 @@ dependencies:
     repository: file://../common
     tags:
       - m8flow-common
-    version: 1.0.1
+    version: 1.0.2
 annotations:
   org.opencontainers.image.source: https://github.com/AOT-Technologies/m8flow-charts
   org.opencontainers.image.licenses: Apache-2.0
   artifacthub.io/license: Apache-2.0
   artifacthub.io/changes: |
     - kind: changed
-      description: "The common library chart is bundled from this repository (file://../common) instead of oci://registry-1.docker.io/m8flow."
-    - kind: added
-      description: "Chart metadata: home, sources, maintainers, kubeVersion and OCI annotations."
-    - kind: added
-      description: "README generated with helm-docs: install from oci://ghcr.io/aot-technologies/charts, required values, and a description for every value."
-    - kind: removed
-      description: "Values no template read, so setting them had no effect: auth, maxSizePayload, configuration, ExtraContainer."
+      description: "Published at oci://ghcr.io/aot-technologies/m8flow-charts/m8flow-redis. The first release went to oci://ghcr.io/aot-technologies/charts/m8flow-redis, which is retired; use this location."

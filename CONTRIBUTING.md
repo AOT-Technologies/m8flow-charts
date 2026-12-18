@@ -154,7 +154,7 @@ helm upgrade --install <release> charts/<chart> -n <namespace> -f my-values.yaml
 
 Releases are automatic. When a pull request reaches `main`,
 [`release.yaml`](.github/workflows/release.yaml) goes through every chart and,
-for each version not yet in `oci://ghcr.io/aot-technologies/charts`, it:
+for each version not yet in `oci://ghcr.io/aot-technologies/m8flow-charts`, it:
 
 1. packages the chart at exactly its `Chart.yaml` version,
 2. pushes it to GHCR,

@@ -18,6 +18,6 @@ before reporting.
 
 ## Verifying what you install
 
-Every chart published to `oci://ghcr.io/aot-technologies/charts` is signed with
+Every chart published to `oci://ghcr.io/aot-technologies/m8flow-charts` is signed with
 [cosign](https://docs.sigstore.dev/) by this repository's release workflow.
 See [Verifying a chart](README.md#verifying-a-chart).

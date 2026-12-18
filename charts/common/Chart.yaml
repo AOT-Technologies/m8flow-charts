@@ -3,7 +3,7 @@ apiVersion: v2
 name: common
 description: Library chart with the helpers shared by the m8flow charts. Derived from the Bitnami common chart 2.31.3 (Apache-2.0); see NOTICE. Not deployable on its own.
 type: library
-version: 1.0.1
+version: 1.0.2
 appVersion: 2.31.3
 kubeVersion: '>=1.25.0-0'
 home: https://github.com/AOT-Technologies/m8flow-charts
@@ -26,6 +26,4 @@ annotations:
   artifacthub.io/license: Apache-2.0
   artifacthub.io/changes: |
     - kind: changed
-      description: "Chart metadata corrected: maintainer, sources and description no longer point at Bitnami as the owner. Templates unchanged from Bitnami common 2.31.3."
-    - kind: added
-      description: "LICENSE and NOTICE for the Bitnami-derived code."
+      description: "Published at oci://ghcr.io/aot-technologies/m8flow-charts/common. The first release went to oci://ghcr.io/aot-technologies/charts/common, which is retired; use this location."
